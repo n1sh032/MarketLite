@@ -140,3 +140,24 @@ of future performance.
 
 Passive holding tied under every shift in both years. Both years were already
 examined. The positive 2025 crossover timing contribution did not repeat in 2024.
+
+## Does a second close improve the crossover?
+
+The research-only candidate waits until the next completed close after a 20/50
+cross. If the averages still have the same strict ordering, it targets one share
+after a buy or zero after a sell, with execution at the following opening price.
+A reversal or tie discards the signal. Stock universe, cash, fees and risk limits
+are the same as the one-share replay above. Each year starts flat.
+
+| Year | Rule | Net profit | Worst account drawdown | Fills | Mean exposure |
+|---|---|---:|---:|---:|---:|
+| 2024 | Daily | $59.19 | -0.1386% | 13 | 0.588% |
+| 2024 | Confirmed | $59.97 | -0.1386% | 13 | 0.583% |
+| 2025 | Daily | $139.51 | -0.0861% | 12 | 0.817% |
+| 2025 | Confirmed | $113.66 | -0.1001% | 12 | 0.814% |
+
+The delay produced the same number of fills and worse 2025 results at similar
+exposure. Keep the daily rule as the paper default. Both years were previously
+examined. To reproduce, use the 2023-2025 chart files and add
+`--confirmation-study --year 2024` or `--confirmation-study --year 2025` to the
+desk replay command.
