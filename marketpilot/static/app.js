@@ -19,6 +19,11 @@ async function refresh(){try{
  $('equity').textContent=d.account?fmt(d.account.equity):'Unavailable'; $('cash').textContent=d.account?fmt(d.account.cash):'Unavailable'; $('accountLabel').textContent=d.demo?d.demo_label:(d.account?'Connected paper account':'Paper account unavailable'); $('source').textContent=d.demo?'Illustrative demo':'Alpaca IEX'; $('positionCount').textContent=d.account?d.positions.length:'Unavailable'; $('exposure').textContent='Gross exposure '+fmt(d.exposure);
  $('signals').innerHTML=d.signals.length?d.signals.map(s=>`<tr><td>${esc(s.symbol)}</td><td><span class="signal ${esc(s.action)}">${esc(s.action.toUpperCase())}</span></td><td>${s.fast_sma==null?'—':fmt(s.fast_sma)}</td><td>${s.slow_sma==null?'—':fmt(s.slow_sma)}</td><td>${esc(s.timestamp)}</td><td>${esc(s.reason)}</td></tr>`).join(''):'<tr><td colspan="6">Run analysis to generate signals</td></tr>';
  $('positions').innerHTML=d.positions.length?d.positions.map(p=>`<div class="limit"><strong>${esc(p.symbol)}</strong><span>${esc(p.qty)} shares · ${fmt(p.market_value)}</span></div>`).join(''):'<div class="empty">No open positions</div>';
+ const forward = d.forward_study || [];
+ $('forward').innerHTML = forward.map(row => {
+   const change = row.mean_return == null ? '&mdash;' : (100 * row.mean_return).toFixed(2) + '%';
+   return `<tr><td>${esc(row.symbol)}</td><td>${esc(row.action || 'Missed')}</td><td>${esc(row.sessions)}</td><td>${esc(row.scored)}</td><td>${change}</td><td>${esc(row.latest)}</td></tr>`;
+ }).join('') || '<tr><td colspan="6">Awaiting the first after-close paper data observation.</td></tr>';
  const ledger = d.execution_ledger || [];
  $('ledger').innerHTML = ledger.map(row => {
    const difference = row.adverse_bps == null ? '—' : row.adverse_bps.toFixed(1);

@@ -194,3 +194,30 @@ The Quantopian study compared historical metrics with subsequent observations
 across 888 strategies. Our two examined years serve as development data. Freeze
 the 20/50 paper rule for forward observation; the new reference has no promotion
 based on this comparison. [Wiecki et al.](https://ssrn.com/abstract=2745220)
+
+## Prospective paper scorecard
+
+The dashboard records the first eligible 20/50 signal per symbol and New York
+session from Alpaca IEX. Run analysis after 16:00 and before midnight New York
+time with paper data connected; order submission can remain disabled. Each
+observation requires enough daily history to compute both averages. Demo runs
+and historical replays cannot populate this study.
+
+The fixed outcome is the stock's close-to-close price change over the next 20
+available bars. Both prices come from the same split-adjusted data response.
+The first recorded signal and first measured outcome survive reruns, corrections
+and restarts. Buy, sell and hold groups all report raw stock returns, so a
+negative return following a sell signals a subsequent decline. These overlapping
+outcomes measure signal behavior; actual account returns depend on holdings,
+execution and costs.
+
+Coverage begins with the first eligible observation for each symbol. A missed
+session is detected when a subsequent fetch contains a historical bar without a
+recorded call. Outages beyond the broker history window and missing feed bars
+can leave gaps uncounted. The current study is specific to IEX and the existing
+20/50 rule. Give a materially changed strategy a new study ID before collection.
+
+Evaluate directional separation against hold days and per-symbol counts before
+interpreting the mean. Compare any candidate and baseline on the same fresh
+sessions, exposure budget and costs. Use actual paper fills to assess execution
+and require adequate independent market periods before promoting a candidate.
