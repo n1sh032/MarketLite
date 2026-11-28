@@ -67,3 +67,16 @@ broker and refresh the dashboard. Reconciliation checks the latest 100 broker
 orders and looks up missing unresolved intents by client order ID. An unmatched local intent continues to block new orders for that symbol.
 Emergency stop prevents further dispatches. Orders already dispatched remain at
 the broker. Restarting the single worker clears the stop.
+
+Check the collector's local audit history while the server runs:
+
+```powershell
+python -m marketpilot.collector_health marketpilot-paper.sqlite3
+```
+
+Pass the SQLite file used by the running process. The command opens it read-only.
+It shows the latest weekday slot, scheduler evidence, observations recorded for
+that date and the last successful analysis. A completed manual run does not
+prove the scheduler fired. Older running versions begin writing explicit
+scheduler start and completion events after their next restart. The report
+describes recorded history and cannot establish current process liveness.
