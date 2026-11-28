@@ -37,7 +37,13 @@ class Store:
 
     def record_signal(self, signal: dict[str, Any]) -> None:
         with self._lock:
-            self.connection.execute("INSERT OR IGNORE INTO signals(symbol,action,timestamp,payload) VALUES(?,?,?,?)", (signal["symbol"],signal["action"],signal["timestamp"],json.dumps(signal)))
+            self.connection.execute(
+                """INSERT INTO signals(symbol,action,timestamp,payload) VALUES(?,?,?,?)
+                   ON CONFLICT(symbol,timestamp) DO UPDATE SET
+                   action=excluded.action, payload=excluded.payload
+                   WHERE signals.payload != excluded.payload""",
+                (signal["symbol"], signal["action"], signal["timestamp"], json.dumps(signal)),
+            )
             self.connection.commit()
 
     def record_order(self, client_order_id: str, symbol: str, side: str, quantity: int,

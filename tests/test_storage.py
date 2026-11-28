@@ -23,3 +23,16 @@ def test_duplicate_signal_and_order_are_idempotent(tmp_path):
     store.audit("analysis_completed",{"count":3})
     assert store.latest_event_at("analysis_completed") is not None
     store.close()
+
+
+def test_corrected_signal_replaces_original_payload():
+    store = Store(":memory:")
+    try:
+        original = dict(symbol="SPY", timestamp="2025-02-07", action="buy", reason="cross")
+        revised = dict(original, action="hold", reason="corrected close")
+        for signal in (original, revised, revised):
+            store.record_signal(signal)
+        assert store.signals() == [revised]
+        assert store.rows("signals")[0]["action"] == "hold"
+    finally:
+        store.close()
