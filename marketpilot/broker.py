@@ -27,14 +27,18 @@ class AlpacaPaperBroker:
             "APCA-API-KEY-ID": key, "APCA-API-SECRET-KEY": secret,
         })
 
-    def _get(self, path: str) -> dict | list:
+    def _get(self, path: str, *, params=None, allow_missing=False) -> dict | list | None:
         error = None
         for attempt in range(3):
             try:
-                response = self.client.get(path)
+                response = self.client.get(path, params=params)
+                if allow_missing and response.status_code == 404:
+                    return None
                 response.raise_for_status()
                 return response.json()
-            except (httpx.TimeoutException, httpx.NetworkError, httpx.HTTPStatusError) as exc:
+            except ValueError:
+                raise BrokerError("Invalid paper broker response") from None
+            except (httpx.TransportError, httpx.HTTPStatusError) as exc:
                 if isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code < 500 and exc.response.status_code != 429:
                     raise BrokerError("Paper broker rejected the request") from None
                 error = exc
@@ -57,6 +61,15 @@ class AlpacaPaperBroker:
         data = self._get("/v2/orders?status=all&limit=100&direction=desc")
         if not isinstance(data, list): raise BrokerError("Unexpected orders response")
         return data
+
+    def order_by_client_id(self, client_id: str) -> dict | None:
+        order = self._get("/v2/orders:by_client_order_id", params={"client_order_id": client_id},
+                          allow_missing=True)
+        if order is None:
+            return None
+        if not isinstance(order, dict) or order.get("client_order_id") != client_id or not order.get("status"):
+            raise BrokerError("Unexpected paper order lookup response")
+        return order
 
     def daily_bars(self, symbol: str, limit: int = 100, *, now: datetime | None = None) -> list[Bar]:
         ny = ZoneInfo("America/New_York")

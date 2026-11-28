@@ -99,3 +99,21 @@ def test_missing_order_acknowledgment_stays_uncertain(status, body):
         assert error.value.uncertain
     finally:
         broker.close()
+
+
+@pytest.mark.parametrize("status", [200, 404, 403])
+def test_client_id_lookup_handles_missing_and_broker_failure(status):
+    def handle(request):
+        assert request.url.path == "/v2/orders:by_client_order_id"
+        assert request.url.params["client_order_id"] == "my order"
+        return httpx.Response(status, json={"client_order_id": "my order", "status": "filled"})
+    broker = broker_with(handle)
+    try:
+        if status == 403:
+            with pytest.raises(BrokerError):
+                broker.order_by_client_id("my order")
+        else:
+            order = broker.order_by_client_id("my order")
+            assert order is None if status == 404 else order["status"] == "filled"
+    finally:
+        broker.close()

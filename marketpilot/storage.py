@@ -73,19 +73,33 @@ class Store:
         with self._lock:
             return self.connection.execute(query, (symbol.upper(), *statuses)).fetchone() is not None
 
+    def unresolved_order_ids(self) -> set[str]:
+        statuses = tuple(TERMINAL_ORDER_STATUSES)
+        marks = ",".join("?" for _ in statuses)
+        with self._lock:
+            rows = self.connection.execute(
+                f"SELECT client_order_id FROM orders WHERE LOWER(status) NOT IN ({marks})", statuses
+            )
+            return {row["client_order_id"] for row in rows}
+
     def reconcile_orders(self, broker_orders: list[dict[str, Any]]) -> int:
         """Refresh locally recorded intents from matching broker order IDs."""
         by_client_id = {order.get("client_order_id"): order for order in broker_orders if order.get("client_order_id")}
         updated = 0
         with self._lock:
-            local = self.connection.execute("SELECT client_order_id FROM orders").fetchall()
-            for row in local:
-                order = by_client_id.get(row["client_order_id"])
-                if not order:
+            for client_id, order in by_client_id.items():
+                row = self.connection.execute(
+                    "SELECT status, broker_order_id, payload FROM orders WHERE client_order_id=?", (client_id,)
+                ).fetchone()
+                if row is None:
+                    continue
+                status = str(order.get("status", "unknown"))
+                broker_id = order.get("id") or row["broker_order_id"]
+                if status == row["status"] and broker_id == row["broker_order_id"] and json.loads(row["payload"]) == order:
                     continue
                 self.connection.execute(
                     "UPDATE orders SET status=?, broker_order_id=?, payload=? WHERE client_order_id=?",
-                    (str(order.get("status", "unknown")), order.get("id"), json.dumps(order), row["client_order_id"]),
+                    (status, broker_id, json.dumps(order), client_id),
                 )
                 updated += 1
             self.connection.commit()

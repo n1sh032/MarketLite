@@ -49,8 +49,14 @@ def reconcile_paper_state():
     positions = broker.positions()
     orders = broker.orders()
     if not isinstance(broker, DemoBroker):
+        recent_ids = {order.get("client_order_id") for order in orders}
+        for client_id in sorted(store.unresolved_order_ids() - recent_ids):
+            recovered = broker.order_by_client_id(client_id)
+            if recovered is not None:
+                orders.append(recovered)
         refreshed = store.reconcile_orders(orders)
-        store.audit("broker_reconciled", {"mode": "paper", "orders_refreshed": refreshed})
+        if refreshed or not state["reconciled"]:
+            store.audit("broker_reconciled", {"mode": "paper", "orders_refreshed": refreshed})
     state["reconciled"] = True
     state["broker_error"] = None
     return account, positions, orders

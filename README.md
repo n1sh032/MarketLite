@@ -64,6 +64,6 @@ previous trading day. The prototype does not use an exchange holiday calendar.
 
 After an uncertain submission, inspect the order by client order ID in the paper
 broker and refresh the dashboard. Reconciliation checks the latest 100 broker
-orders. An unmatched local intent continues to block new orders for that symbol.
+orders and looks up missing unresolved intents by client order ID. An unmatched local intent continues to block new orders for that symbol.
 Emergency stop prevents further dispatches. Orders already dispatched remain at
 the broker. Restarting the single worker clears the stop.

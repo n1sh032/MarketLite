@@ -125,3 +125,39 @@ def test_pending_buy_reserves_last_position_slot(paper, monkeypatch):
     signal = asyncio.run(run())["signals"][0]
     assert "Maximum open positions reached" in signal["risk"]["reasons"]
     assert paper.submissions == 0
+
+
+def test_recovery_outside_recent_page_and_quiet_refresh(paper, monkeypatch):
+    desk.store.record_order("old", "SPY", "buy", 1, "submitting")
+    lookup = []
+    def find(client_id):
+        lookup.append(client_id)
+        return dict(client_order_id=client_id, id="broker-old", status="filled")
+
+    monkeypatch.setattr(paper, "order_by_client_id", find, raising=False)
+    desk.dashboard()
+    desk.dashboard()
+    assert lookup == ["old"]
+    assert not desk.store.has_open_order("SPY")
+    assert desk.store.rows("orders")[0]["status"] == "filled"
+    assert [e["event"] for e in desk.store.rows("audit")] == ["broker_reconciled"]
+    assert paper.submissions == 0
+
+
+def test_unchanged_recent_order_does_not_generate_audit_noise(paper):
+    desk.store.record_order("id", "SPY", "buy", 1, "submitting")
+    paper.history.append(dict(client_order_id="id", id="broker", status="accepted"))
+    desk.dashboard()
+    desk.dashboard()
+    assert len(desk.store.rows("audit")) == 1
+    paper.history[0]["status"] = "filled"
+    desk.dashboard()
+    assert len(desk.store.rows("audit")) == 2
+
+
+def test_missing_lookup_keeps_symbol_blocked(paper, monkeypatch):
+    desk.store.record_order("missing", "SPY", "buy", 1, "submitting")
+    monkeypatch.setattr(paper, "order_by_client_id", lambda _: None, raising=False)
+    desk.dashboard()
+    assert desk.store.has_open_order("SPY")
+    assert paper.submissions == 0
