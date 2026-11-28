@@ -242,8 +242,10 @@ async def run_analysis(request: RunRequest):
 
 
 async def scheduled_analysis():
+    store.audit("scheduler_started", {})
     try:
-        await run_analysis(RunRequest())
+        result = await run_analysis(RunRequest())
+        store.audit("scheduler_completed", {"count": len(result["signals"])})
         state["scheduler_error"] = None
     except HTTPException as exc:
         state["scheduler_error"] = exc.detail
