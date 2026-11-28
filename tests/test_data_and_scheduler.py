@@ -25,3 +25,16 @@ def test_schedule_uses_new_york_close_and_skips_weekend():
     scheduled=next_run(friday)
     assert scheduled.weekday()==0
     assert scheduled.hour==16 and scheduled.minute==15
+
+
+def test_demo_history_survives_window_roll_and_uses_completed_sessions():
+    from marketpilot.data import demo_bars
+
+    friday = datetime(2025, 1, 3, 16, tzinfo=NEW_YORK)
+    monday = friday + timedelta(days=3)
+    prior = demo_bars("AAPL", 5, now=friday)
+    assert demo_bars("AAPL", 5, now=monday-timedelta(minutes=1)) == prior
+    later = demo_bars("AAPL", 5, now=monday)
+    assert later[:-1] == prior[1:]
+    assert later[-1].timestamp == monday
+    assert demo_bars("MSFT", 5, now=monday)[-1].close != later[-1].close

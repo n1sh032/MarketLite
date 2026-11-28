@@ -1,19 +1,26 @@
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, time, timedelta, timezone
+from zoneinfo import ZoneInfo
 import math
 
 from .strategy import Bar
 
 
-def demo_bars(symbol: str, count: int = 80) -> list[Bar]:
-    """Deterministic illustrative closes. Not exchange data."""
-    today = datetime.now(timezone.utc).date()
+def demo_bars(symbol: str, count: int = 80, *, now: datetime | None = None) -> list[Bar]:
+    """Stable illustrative weekday closes on a synthetic New York schedule."""
+    ny = ZoneInfo("America/New_York")
+    current = now.astimezone(ny) if now is not None else datetime.now(ny)
+    day = current.date()
+    if current.hour < 16:
+        day -= timedelta(days=1)
+    symbol = symbol.upper()
+    phase = sum(i * ord(char) for i, char in enumerate(symbol, start=1))
     bars = []
-    day = today
     while len(bars) < count:
         if day.weekday() < 5:
-            index = len(bars)
-            close = 100 + index * 0.12 + 4 * math.sin(index / 7)
-            bars.append(Bar(symbol.upper(), datetime.combine(day, datetime.min.time(), timezone.utc), close))
+            index = day.toordinal() + phase
+            close = 80 + phase % 60 + 8 * math.sin(index / 17) + 3 * math.sin(index / 5)
+            stamp = datetime.combine(day, time(16), ny).astimezone(timezone.utc)
+            bars.append(Bar(symbol, stamp, close))
         day -= timedelta(days=1)
     return list(reversed(bars))
 
