@@ -80,7 +80,7 @@ def confirmed_cross(window, held, fast=20, slow=50):
 
 def replay(series, year, rule="20/50", *, capital=100000, cost_bps=5, limits=None, timing_check=False):
     symbols = tuple(series)
-    if rule not in {"20/50", "confirmed", "8-month", "hold"} or not symbols or capital <= 0 or not 0 <= cost_bps < 10000:
+    if rule not in {"20/50", "confirmed", "ewmac", "8-month", "hold"} or not symbols or capital <= 0 or not 0 <= cost_bps < 10000:
         raise ValueError("Invalid replay settings")
     limits = limits or RiskLimits(allowed_symbols=frozenset(symbols))
     dates = [s.bar.timestamp.date() for s in series[symbols[0]]]
@@ -101,6 +101,7 @@ def replay(series, year, rule="20/50", *, capital=100000, cost_bps=5, limits=Non
     rejected = Counter()
     exposure = []
     fills = 0
+    averages = {}
     for i, day in enumerate(dates):
         if day.year > year:
             break
@@ -108,6 +109,11 @@ def replay(series, year, rule="20/50", *, capital=100000, cost_bps=5, limits=Non
         if month_end:
             for s in symbols:
                 months[s].append(series[s][i].bar.close)
+        if rule == "ewmac":
+            for symbol in symbols:
+                close = series[symbol][i].bar.close
+                fast, slow = averages.get(symbol, (close, close))
+                averages[symbol] = (fast + 2/17 * (close-fast), slow + 2/65 * (close-slow))
         if day.year != year:
             continue
         previous_equity = equity
@@ -161,6 +167,10 @@ def replay(series, year, rule="20/50", *, capital=100000, cost_bps=5, limits=Non
             if rule == "20/50":
                 window = [r.bar for r in series[s][max(0, i-50):i+1]]
                 side = moving_average_signal(window).action
+            elif rule == "ewmac":
+                fast, slow = averages[s]
+                target = int(fast > slow)
+                side = "hold" if i < 63 or target == holdings[s] else ("buy" if target else "sell")
             elif rule == "confirmed":
                 window = [r.bar for r in series[s][max(0, i-51):i+1]]
                 side = confirmed_cross(window, holdings[s])
@@ -203,9 +213,12 @@ def main():
     parser.add_argument("--cost-bps", type=float, default=5)
     parser.add_argument("--timing-check", action="store_true", help="Compare circular shifts of the observed holdings")
     parser.add_argument("--confirmation-study", action="store_true", help="Compare the baseline with a second-close confirmation")
+    parser.add_argument("--trend-reference", action="store_true", help="Include the long-only 16/64 exponential trend reference")
     args = parser.parse_args()
     series = {s: history(args.directory / f"marketpilot-{s}.json", s) for s in ("AAPL","MSFT","SPY")}
     rules = ("20/50", "confirmed") if args.confirmation_study else ("20/50", "8-month", "hold")
+    if args.trend_reference:
+        rules += ("ewmac",)
     for rule in rules:
         print(rule, json.dumps(replay(series, args.year, rule, cost_bps=args.cost_bps, timing_check=args.timing_check), indent=2))
 

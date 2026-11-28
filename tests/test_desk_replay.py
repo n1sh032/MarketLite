@@ -63,3 +63,14 @@ def test_confirmed_cross(closes, held, expected):
     from marketpilot.desk_replay import confirmed_cross
     window = [Bar("SPY", datetime(2025, 1, i+2, tzinfo=NY), close) for i, close in enumerate(closes)]
     assert confirmed_cross(window, held, fast=1, slow=2) == expected
+
+
+def test_exponential_reference_waits_for_warmup_and_next_open():
+    from datetime import timedelta
+    start = datetime(2025, 1, 1, tzinfo=NY)
+    rows = [Session(Bar("SPY", start + timedelta(days=i), 100 if i < 63 else 102), 100 if i < 64 else 103)
+            for i in range(65)]
+    result = replay({"SPY": rows}, 2025, "ewmac", capital=1000, cost_bps=0)
+    assert result["fills"] == 1
+    assert result["cash"] == 897
+    assert result["equity"] == 999

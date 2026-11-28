@@ -161,3 +161,36 @@ exposure. Keep the daily rule as the paper default. Both years were previously
 examined. To reproduce, use the 2023-2025 chart files and add
 `--confirmation-study --year 2024` or `--confirmation-study --year 2025` to the
 desk replay command.
+
+## External reference comparison
+
+Carver's open-source futures system includes exponentially weighted moving-average
+forecasts, volatility adjustment and portfolio construction. Our reference uses
+only the sign of a 16/64 exponential-average difference on daily stock closes.
+Both averages start at the first warm-up close and update recursively. After 64
+observations the target is one share when positive and flat otherwise. The
+20/50 baseline waits for a crossover. This entry convention also affects exposure.
+[Carver system introduction](https://github.com/pst-group/pysystemtrade/blob/develop/docs/introduction.md)
+
+Using the preceding 2023-2025 files, run the desk replay with
+`--trend-reference --year 2024` and repeat for 2025. These are net simulated
+dollars on $100,000 with five basis points per fill.
+
+| Year | Rule | Net profit | Max drawdown | Mean invested | Fills |
+|---|---|---:|---:|---:|---:|
+| 2024 | 20/50 | $59.19 | -0.1386% | 0.588% | 13 |
+| 2024 | Exponential 16/64 | $145.61 | -0.1214% | 0.991% | 15 |
+| 2025 | 20/50 | $139.51 | -0.0861% | 0.817% | 12 |
+| 2025 | Exponential 16/64 | $131.43 | -0.1066% | 0.948% | 14 |
+
+LEAN provides configurable fill models. MarketPilot assumes one fill at the next
+session open. No LEAN engine replay or comparison with Carver's account returns
+was performed. MarketPilot now preserves each new local order decision and
+compares its reference close with the broker's cumulative average fill. That gap
+includes overnight movement and is a different measurement from slippage against
+the opening print. [LEAN fill models](https://www.quantconnect.com/docs/v2/writing-algorithms/reality-modeling/trade-fills/key-concepts)
+
+The Quantopian study compared historical metrics with subsequent observations
+across 888 strategies. Our two examined years serve as development data. Freeze
+the 20/50 paper rule for forward observation; the new reference has no promotion
+based on this comparison. [Wiecki et al.](https://ssrn.com/abstract=2745220)
