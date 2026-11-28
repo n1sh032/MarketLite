@@ -120,3 +120,23 @@ profit. Subtract simulated costs separately to recover net account P&L.
 Daily crossover timing contributed $18.54 on AAPL, $11.36 on MSFT and
 -$7.18 on SPY. This measures one previously examined period. The desk replay
 command above includes per-symbol attribution in its output.
+
+## How unusual was the timing?
+
+Add `--timing-check` to the desk replay command. Starting at the first eligible
+fill, the check shifts the entire portfolio's observed position sequence around
+the same year's price and dividend changes. Symbols shift together, preserving
+their overlap, mean share counts and circular turnover. A shift can wrap a holding
+across the year boundary. The alternatives are retrospective comparisons without
+risk rechecks or execution costs. Their ranks are descriptive, not probabilities
+of future performance.
+
+| Year | Rule | Actual gross profit | Median shifted profit | Shifts earning more |
+|---|---|---:|---:|---:|
+| 2024 | Daily 20/50 | $61.61 | $116.49 | 229 / 250 |
+| 2024 | Eight-month | $175.90 | $201.32 | 172 / 250 |
+| 2025 | Daily 20/50 | $141.89 | $123.57 | 103 / 248 |
+| 2025 | Eight-month | $127.38 | $123.64 | 120 / 248 |
+
+Passive holding tied under every shift in both years. Both years were already
+examined. The positive 2025 crossover timing contribution did not repeat in 2024.

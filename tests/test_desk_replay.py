@@ -37,3 +37,18 @@ def test_passive_timing_is_zero_and_gains_reconcile_after_fees():
     gains = result["attribution"]["SPY"]
     assert gains == {"mean_shares": 1, "holding_gain": 6, "timing_gain": 0}
     assert gains["holding_gain"] - result["fees"] == pytest.approx(result["equity"] - 1000)
+
+
+def test_rotations_shift_all_symbols_together():
+    from marketpilot.desk_replay import timing_rotations
+    result = timing_rotations([((1, 0), (3, 9)), ((0, 1), (8, 2)), ((1, 1), (1, 4))])
+    # Actual: 3 + 2 + 5. Other schedules: 12 + 8 + 4 and 9 + 10 + 1.
+    assert result == dict(actual_gross=10, alternative_count=2, alternative_median=22,
+                          better=2, tied=0)
+
+
+def test_constant_holdings_tie_on_all_shifts():
+    result = replay({"SPY": sessions("SPY")}, 2025, "hold", capital=1000, timing_check=True)
+    check = result["timing_rotations"]
+    assert check["tied"] == check["alternative_count"] == 1
+    assert check["actual_gross"] == pytest.approx(result["equity"] - 1000 + result["fees"])

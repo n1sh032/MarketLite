@@ -6,6 +6,7 @@ from datetime import datetime
 import json
 import math
 from pathlib import Path
+from statistics import median
 from zoneinfo import ZoneInfo
 
 from .risk import RiskLimits, assess_order
@@ -40,7 +41,29 @@ def history(path, symbol):
     return rows
 
 
-def replay(series, year, rule="20/50", *, capital=100000, cost_bps=5, limits=None):
+def timing_rotations(intervals):
+    """Compare gross gains under all common circular shifts of portfolio holdings."""
+    if not intervals:
+        return None
+    count = len(intervals)
+    totals = []
+    for offset in range(count):
+        gain = math.fsum(
+            quantity * change
+            for i, (_, changes) in enumerate(intervals)
+            for quantity, change in zip(intervals[(i - offset) % count][0], changes, strict=True)
+        )
+        totals.append(gain)
+    observed, alternatives = totals[0], totals[1:]
+    tied = sum(math.isclose(x, observed, rel_tol=1e-12, abs_tol=1e-9) for x in alternatives)
+    better = sum(x > observed and not math.isclose(x, observed, rel_tol=1e-12, abs_tol=1e-9)
+                 for x in alternatives)
+    return dict(actual_gross=observed, alternative_count=len(alternatives),
+                alternative_median=median(alternatives) if alternatives else None,
+                better=better, tied=tied)
+
+
+def replay(series, year, rule="20/50", *, capital=100000, cost_bps=5, limits=None, timing_check=False):
     symbols = tuple(series)
     if rule not in {"20/50", "8-month", "hold"} or not symbols or capital <= 0 or not 0 <= cost_bps < 10000:
         raise ValueError("Invalid replay settings")
@@ -56,6 +79,7 @@ def replay(series, year, rule="20/50", *, capital=100000, cost_bps=5, limits=Non
     share_sessions = Counter()
     passive_gain = Counter()
     gross_gain = Counter()
+    intervals = []
     measured_sessions = 0
     pending = {}
     months = {s: [] for s in symbols}
@@ -92,6 +116,7 @@ def replay(series, year, rule="20/50", *, capital=100000, cost_bps=5, limits=Non
         # at the next open belongs to the shares carried into that session.
         if exposure:  # The first eligible fill is on the second session.
             measured_sessions += 1
+            changes = []
             for symbol, quantity in holdings.items():
                 row = series[symbol][i]
                 if i + 1 < len(dates) and dates[i + 1].year == year:
@@ -102,6 +127,10 @@ def replay(series, year, rule="20/50", *, capital=100000, cost_bps=5, limits=Non
                 share_sessions[symbol] += quantity
                 passive_gain[symbol] += change
                 gross_gain[symbol] += quantity * change
+                if timing_check:
+                    changes.append(change)
+            if timing_check:
+                intervals.append((tuple(holdings.values()), changes))
         pending.clear()
         invested = sum(holdings[s]*series[s][i].bar.close for s in symbols)
         equity = cash + invested
@@ -141,9 +170,12 @@ def replay(series, year, rule="20/50", *, capital=100000, cost_bps=5, limits=Non
         holding_gain = mean_shares * passive_gain[symbol]
         attribution[symbol] = dict(mean_shares=mean_shares, holding_gain=holding_gain,
                                    timing_gain=gross_gain[symbol] - holding_gain)
-    return dict(attribution=attribution, equity=equity, cash=cash, holdings=holdings, return_pct=100*(equity/capital-1),
+    result = dict(attribution=attribution, equity=equity, cash=cash, holdings=holdings, return_pct=100*(equity/capital-1),
                 drawdown_pct=100*drawdown, average_exposure_pct=100*sum(exposure)/len(exposure),
                 fills=fills, fees=fees, dividends=dividends, rejection_reasons=dict(rejected))
+    if timing_check:
+        result["timing_rotations"] = timing_rotations(intervals)
+    return result
 
 
 def main():
@@ -151,10 +183,11 @@ def main():
     parser.add_argument("directory", type=Path)
     parser.add_argument("--year", type=int, default=2025)
     parser.add_argument("--cost-bps", type=float, default=5)
+    parser.add_argument("--timing-check", action="store_true", help="Compare circular shifts of the observed holdings")
     args = parser.parse_args()
     series = {s: history(args.directory / f"marketpilot-{s}.json", s) for s in ("AAPL","MSFT","SPY")}
     for rule in ("20/50","8-month","hold"):
-        print(rule, json.dumps(replay(series, args.year, rule, cost_bps=args.cost_bps), indent=2))
+        print(rule, json.dumps(replay(series, args.year, rule, cost_bps=args.cost_bps, timing_check=args.timing_check), indent=2))
 
 
 if __name__ == "__main__":
