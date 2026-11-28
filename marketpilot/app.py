@@ -14,6 +14,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from .broker import AlpacaPaperBroker, BrokerError, DemoBroker
 from .config import load_settings
 from .data import demo_bars, validate_bars
+from .forward import STUDY, observe
 from .portfolio import gross_exposure
 from .risk import RiskLimits, assess_order
 from .storage import Store, TERMINAL_ORDER_STATUSES
@@ -138,6 +139,7 @@ def dashboard():
             "paper_orders_enabled": settings.paper_orders_enabled,
             "account": account, "positions": positions, "signals": store.signals(), "orders": visible_orders,
             "exposure": exposure, "execution_ledger": store.execution_ledger(),
+            "forward_study": store.forward_summary(STUDY),
             "audit": store.rows("audit", 30), "symbols": settings.symbols,
             "limits": {"max_quantity": risk_limits.max_quantity,
                        "max_notional": risk_limits.max_notional,
@@ -172,6 +174,8 @@ async def run_analysis(request: RunRequest):
                 signal = moving_average_signal(bars)
                 payload = {**signal.__dict__, "timestamp": signal.timestamp.isoformat(), "data_source": "illustrative demo bars" if isinstance(broker, DemoBroker) else "Alpaca IEX daily bars"}
                 store.record_signal(payload)
+                if not isinstance(broker, DemoBroker):
+                    observe(store, signal, bars)
                 item = {**payload, "risk": None, "order": None}
                 if request.submit_paper_orders and signal.action in {"buy", "sell"}:
                     account = await asyncio.to_thread(broker.account)

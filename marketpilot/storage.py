@@ -22,6 +22,10 @@ class Store:
         CREATE TABLE IF NOT EXISTS order_decisions (
             client_order_id TEXT PRIMARY KEY, reference_close REAL NOT NULL, signal TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS forward_sessions (
+            study TEXT, symbol TEXT, day TEXT, action TEXT, recorded_at TEXT, reference_close REAL,
+            end_day TEXT, price_return REAL, PRIMARY KEY(study,symbol,day)
+        );
         CREATE TABLE IF NOT EXISTS audit (id INTEGER PRIMARY KEY, event TEXT NOT NULL, details TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
         CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
         """)
@@ -49,6 +53,42 @@ class Store:
                 (signal["symbol"], signal["action"], signal["timestamp"], json.dumps(signal)),
             )
             self.connection.commit()
+
+    def update_forward(self, study, signal, dates, timely, close, observed_at, outcomes):
+        key = (study, signal.symbol)
+        with self._lock, self.connection:
+            row = self.connection.execute(
+                "SELECT MIN(day) FROM forward_sessions WHERE study=? AND symbol=?", key
+            ).fetchone()
+            if timely:
+                self.connection.execute(
+                    """INSERT OR IGNORE INTO forward_sessions
+                       (study,symbol,day,action,recorded_at,reference_close) VALUES(?,?,?,?,?,?)""",
+                    (*key, dates[-1], signal.action, observed_at, close),
+                )
+            if row[0] is None:
+                return
+            # Missing means a bar exists in the feed but no eligible signal was recorded that day.
+            missed = (day for day in dates if day >= row[0] and (day < dates[-1] or not timely))
+            self.connection.executemany(
+                "INSERT OR IGNORE INTO forward_sessions(study,symbol,day) VALUES(?,?,?)",
+                ((*key, day) for day in missed),
+            )
+            self.connection.executemany(
+                """UPDATE forward_sessions SET end_day=?, price_return=?
+                   WHERE study=? AND symbol=? AND day=? AND action IS NOT NULL AND end_day IS NULL""",
+                ((end_day, change, *key, day) for day, (end_day, change) in outcomes.items()),
+            )
+
+    def forward_summary(self, study):
+        with self._lock:
+            rows = self.connection.execute(
+                """SELECT symbol, action, COUNT(*) AS sessions, COUNT(price_return) AS scored,
+                          AVG(price_return) AS mean_return, MAX(day) AS latest
+                   FROM forward_sessions WHERE study=? GROUP BY symbol,action ORDER BY symbol,action""",
+                (study,),
+            ).fetchall()
+        return [dict(row) for row in rows]
 
     def record_order(self, client_order_id: str, symbol: str, side: str, quantity: int,
                      status: str, broker_order_id: str | None = None, payload: dict[str, Any] | None = None) -> None:
