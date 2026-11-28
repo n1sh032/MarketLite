@@ -161,3 +161,16 @@ def test_missing_lookup_keeps_symbol_blocked(paper, monkeypatch):
     desk.dashboard()
     assert desk.store.has_open_order("SPY")
     assert paper.submissions == 0
+
+
+def test_dashboard_preserves_original_decision_after_reconciliation(paper):
+    result = asyncio.run(run())
+    original = result["signals"][0]
+    paper.history[0].update(status="filled", filled_qty="1", filled_avg_price="102")
+    desk.store.record_signal(dict(original, action="hold", reason="later correction"))
+    dashboard = desk.dashboard()
+    entry = dashboard["execution_ledger"][0]
+    assert dashboard["signals"][0]["action"] == "hold"
+    assert entry["signal"]["action"] == "buy"
+    assert entry["reference_close"] == 101
+    assert entry["adverse_bps"] == pytest.approx(10000/101)

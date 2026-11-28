@@ -36,3 +36,31 @@ def test_corrected_signal_replaces_original_payload():
         assert store.rows("signals")[0]["action"] == "hold"
     finally:
         store.close()
+
+
+def test_decision_is_atomic_and_survives_broker_updates(tmp_path):
+    db = tmp_path / "ledger.db"
+    first, second = Store(db), Store(db)
+    try:
+        signal = dict(action="buy", timestamp="2025-01-01", reason="original")
+        assert first.reserve_order("once", "SPY", "buy", 1, 100, signal)
+        assert not second.reserve_order("once", "SPY", "buy", 1, 200, dict(reason="later"))
+        assert second.execution_ledger()[0]["fill_price"] is None
+        first.reconcile_orders([dict(client_order_id="once", id="1", status="partially_filled",
+                                     filled_avg_price="101", filled_qty="0.5")])
+    finally:
+        first.close()
+        second.close()
+    reopened = Store(db)
+    try:
+        entry = reopened.execution_ledger()[0]
+        assert entry["signal"] == signal
+        assert entry["filled_quantity"] == 0.5
+        assert round(entry["adverse_bps"], 6) == 100
+        reopened.record_order("legacy", "SPY", "sell", 1, "filled", payload={"filled_avg_price":"98","filled_qty":"1"})
+        assert reopened.execution_ledger()[0]["adverse_bps"] is None
+        reopened.reserve_order("sell", "SPY", "sell", 1, 100, {"action":"sell"})
+        reopened.record_order("sell", "SPY", "sell", 1, "filled", payload={"filled_avg_price":"99","filled_qty":"1"})
+        assert round(reopened.execution_ledger()[0]["adverse_bps"], 6) == 100
+    finally:
+        reopened.close()

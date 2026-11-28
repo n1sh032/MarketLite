@@ -1,4 +1,5 @@
 import json
+import math
 import sqlite3
 from pathlib import Path
 from threading import RLock
@@ -18,6 +19,9 @@ class Store:
         self.connection.executescript("""
         CREATE TABLE IF NOT EXISTS signals (id INTEGER PRIMARY KEY, symbol TEXT NOT NULL, action TEXT NOT NULL, timestamp TEXT NOT NULL, payload TEXT NOT NULL, UNIQUE(symbol,timestamp));
         CREATE TABLE IF NOT EXISTS orders (id INTEGER PRIMARY KEY, client_order_id TEXT UNIQUE NOT NULL, symbol TEXT NOT NULL, side TEXT NOT NULL, quantity INTEGER NOT NULL, status TEXT NOT NULL, broker_order_id TEXT, payload TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+        CREATE TABLE IF NOT EXISTS order_decisions (
+            client_order_id TEXT PRIMARY KEY, reference_close REAL NOT NULL, signal TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS audit (id INTEGER PRIMARY KEY, event TEXT NOT NULL, details TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
         CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
         """)
@@ -51,6 +55,48 @@ class Store:
         with self._lock:
             self.connection.execute("INSERT INTO orders(client_order_id,symbol,side,quantity,status,broker_order_id,payload) VALUES(?,?,?,?,?,?,?) ON CONFLICT(client_order_id) DO UPDATE SET status=excluded.status, broker_order_id=COALESCE(excluded.broker_order_id,orders.broker_order_id), payload=excluded.payload", (client_order_id,symbol,side,quantity,status,broker_order_id,json.dumps(payload or {})))
             self.connection.commit()
+
+    def reserve_order(self, client_id, symbol, side, quantity, reference_close, signal):
+        """Commit an immutable decision and its intent together before contacting the broker."""
+        with self._lock, self.connection:
+            inserted = self.connection.execute(
+                """INSERT INTO orders(client_order_id,symbol,side,quantity,status,payload)
+                   VALUES(?,?,?,?,'submitting','{}') ON CONFLICT(client_order_id) DO NOTHING""",
+                (client_id, symbol, side, quantity),
+            )
+            if inserted.rowcount == 0:
+                return False
+            self.connection.execute("INSERT INTO order_decisions VALUES(?,?,?)",
+                                    (client_id, reference_close, json.dumps(signal, allow_nan=False)))
+            return True
+
+    def execution_ledger(self, limit=30):
+        with self._lock:
+            rows = self.connection.execute(
+                """SELECT o.client_order_id, o.symbol, o.side, o.quantity, o.status, o.payload,
+                          d.reference_close, d.signal FROM orders o
+                   LEFT JOIN order_decisions d USING(client_order_id) ORDER BY o.id DESC LIMIT ?""",
+                (limit,),
+            ).fetchall()
+        ledger = []
+        for row in rows:
+            item = dict(row)
+            broker = json.loads(item.pop("payload"))
+            item["signal"] = json.loads(item["signal"]) if item["signal"] else None
+            item["fill_price"] = item["filled_quantity"] = item["adverse_bps"] = None
+            try:
+                price = float(broker.get("filled_avg_price"))
+                qty = float(broker.get("filled_qty"))
+            except (TypeError, ValueError, OverflowError):
+                price = qty = 0
+            if math.isfinite(price) and price > 0 and math.isfinite(qty) and qty > 0:
+                item.update(fill_price=price, filled_quantity=qty)
+                close = item["reference_close"]
+                if close:
+                    direction = 1 if item["side"] == "buy" else -1
+                    item["adverse_bps"] = direction * (price / close - 1) * 10000
+            ledger.append(item)
+        return ledger
 
     def has_order(self, client_order_id: str) -> bool:
         with self._lock:

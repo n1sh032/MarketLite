@@ -137,7 +137,7 @@ def dashboard():
     return {"paper": True, "demo": isinstance(broker, DemoBroker), "demo_label": getattr(broker, "label", None),
             "paper_orders_enabled": settings.paper_orders_enabled,
             "account": account, "positions": positions, "signals": store.signals(), "orders": visible_orders,
-            "exposure": exposure,
+            "exposure": exposure, "execution_ledger": store.execution_ledger(),
             "audit": store.rows("audit", 30), "symbols": settings.symbols,
             "limits": {"max_quantity": risk_limits.max_quantity,
                        "max_notional": risk_limits.max_notional,
@@ -205,7 +205,11 @@ async def run_analysis(request: RunRequest):
                     store.audit("risk_decision", {"symbol":symbol,"approved":decision.approved,"reasons":decision.reasons})
                     if decision.approved:
                         check_run_allowed(request)
-                        store.record_order(client_id,symbol,signal.action,qty,"submitting")
+                        if not store.reserve_order(client_id, symbol, signal.action, qty, bars[-1].close, payload):
+                            item["risk"] = {"approved": False, "reasons": ["Order intent already reserved"]}
+                            store.audit("duplicate_intent_blocked", {"client_order_id": client_id})
+                            results.append(item)
+                            continue
                         try:
                             order = await asyncio.to_thread(
                                 broker.submit_order, symbol=symbol, side=signal.action,

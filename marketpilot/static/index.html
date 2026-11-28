@@ -14,5 +14,8 @@
 <article class="panel wide"><div class="panel-head"><div><small>ORDER MANAGEMENT</small><h2>Recent orders</h2></div><span class="tag">Paper account</span></div><div class="tablewrap"><table><thead><tr><th>Symbol</th><th>Side</th><th>Quantity</th><th>Status</th><th>Submitted</th></tr></thead><tbody id="orders"></tbody></table></div></article>
 <article class="panel"><div class="panel-head"><div><small>RISK ENGINE</small><h2>Active limits</h2></div></div><div class="limits" id="limits"></div></article>
 <article class="panel"><div class="panel-head"><div><small>AUDIT TRAIL</small><h2>Recent events</h2></div></div><div id="audit" class="audit"></div></article></section>
+<section class="panel"><div class="panel-head"><h2>Paper execution ledger</h2></div>
+<p>Difference from the signal close includes overnight movement. Positive basis points mean a worse fill.</p>
+<div class="tablewrap"><table><thead><tr><th>Symbol</th><th>Side</th><th>Status</th><th>Signal close</th><th>Filled shares</th><th>Average fill</th><th>Difference (bps)</th></tr></thead><tbody id="ledger"></tbody></table></div></section>
 <footer><span>MarketPilot · Local-first · Paper trading only</span><div><button id="pause">Pause</button><button id="stop" class="danger">Emergency stop</button></div></footer></main>
 <script src="/static/app.js" defer></script></body></html>
