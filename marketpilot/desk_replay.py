@@ -63,9 +63,24 @@ def timing_rotations(intervals):
                 better=better, tied=tied)
 
 
+def confirmed_cross(window, held, fast=20, slow=50):
+    """Replay candidate: act once if yesterday's cross survives another close."""
+    if len(window) < slow + 2:
+        return "hold"
+    yesterday = moving_average_signal(window[:-1], fast, slow)
+    if yesterday.action == "hold":
+        return "hold"
+    today = moving_average_signal(window, fast, slow)
+    if yesterday.action == "buy" and today.fast_sma > today.slow_sma and not held:
+        return "buy"
+    if yesterday.action == "sell" and today.fast_sma < today.slow_sma and held:
+        return "sell"
+    return "hold"
+
+
 def replay(series, year, rule="20/50", *, capital=100000, cost_bps=5, limits=None, timing_check=False):
     symbols = tuple(series)
-    if rule not in {"20/50", "8-month", "hold"} or not symbols or capital <= 0 or not 0 <= cost_bps < 10000:
+    if rule not in {"20/50", "confirmed", "8-month", "hold"} or not symbols or capital <= 0 or not 0 <= cost_bps < 10000:
         raise ValueError("Invalid replay settings")
     limits = limits or RiskLimits(allowed_symbols=frozenset(symbols))
     dates = [s.bar.timestamp.date() for s in series[symbols[0]]]
@@ -146,6 +161,9 @@ def replay(series, year, rule="20/50", *, capital=100000, cost_bps=5, limits=Non
             if rule == "20/50":
                 window = [r.bar for r in series[s][max(0, i-50):i+1]]
                 side = moving_average_signal(window).action
+            elif rule == "confirmed":
+                window = [r.bar for r in series[s][max(0, i-51):i+1]]
+                side = confirmed_cross(window, holdings[s])
             elif rule == "hold":
                 side = "buy" if len(exposure) == 1 else "hold"
             elif month_end and len(months[s]) >= 8:
@@ -184,9 +202,11 @@ def main():
     parser.add_argument("--year", type=int, default=2025)
     parser.add_argument("--cost-bps", type=float, default=5)
     parser.add_argument("--timing-check", action="store_true", help="Compare circular shifts of the observed holdings")
+    parser.add_argument("--confirmation-study", action="store_true", help="Compare the baseline with a second-close confirmation")
     args = parser.parse_args()
     series = {s: history(args.directory / f"marketpilot-{s}.json", s) for s in ("AAPL","MSFT","SPY")}
-    for rule in ("20/50","8-month","hold"):
+    rules = ("20/50", "confirmed") if args.confirmation_study else ("20/50", "8-month", "hold")
+    for rule in rules:
         print(rule, json.dumps(replay(series, args.year, rule, cost_bps=args.cost_bps, timing_check=args.timing_check), indent=2))
 
 

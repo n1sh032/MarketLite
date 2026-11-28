@@ -52,3 +52,14 @@ def test_constant_holdings_tie_on_all_shifts():
     check = result["timing_rotations"]
     assert check["tied"] == check["alternative_count"] == 1
     assert check["actual_gross"] == pytest.approx(result["equity"] - 1000 + result["fees"])
+
+
+@pytest.mark.parametrize("closes,held,expected", [
+    ([2, 2, 3, 4], 0, "buy"), ([2, 2, 3, 1], 0, "hold"),
+    ([2, 2, 3, 3], 0, "hold"), ([2, 2, 3, 4], 1, "hold"),
+    ([3, 3, 2, 1], 1, "sell"), ([3, 3, 2, 4], 1, "hold"),
+])
+def test_confirmed_cross(closes, held, expected):
+    from marketpilot.desk_replay import confirmed_cross
+    window = [Bar("SPY", datetime(2025, 1, i+2, tzinfo=NY), close) for i, close in enumerate(closes)]
+    assert confirmed_cross(window, held, fast=1, slow=2) == expected
