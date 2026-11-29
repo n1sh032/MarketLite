@@ -24,6 +24,14 @@ class Signal:
     slow_window: int = 50
 
 
+def crossover_action(fast_prev, slow_prev, fast_now, slow_now):
+    if fast_prev <= slow_prev and fast_now > slow_now:
+        return "buy"
+    if fast_prev >= slow_prev and fast_now < slow_now:
+        return "sell"
+    return "hold"
+
+
 def moving_average_signal(bars: Sequence[Bar], fast: int = 20, slow: int = 50) -> Signal:
     if fast < 1 or slow <= fast:
         raise ValueError("Windows must satisfy 1 <= fast < slow")
@@ -43,10 +51,6 @@ def moving_average_signal(bars: Sequence[Bar], fast: int = 20, slow: int = 50) -
     slow_prev = sum(closes[-slow-1:-1]) / slow
     fast_now = sum(closes[-fast:]) / fast
     slow_now = sum(closes[-slow:]) / slow
-    action = "hold"
-    if fast_prev <= slow_prev and fast_now > slow_now:
-        action = "buy"
-    elif fast_prev >= slow_prev and fast_now < slow_now:
-        action = "sell"
+    action = crossover_action(fast_prev, slow_prev, fast_now, slow_now)
     reason = f"SMA{fast} {fast_now:.2f} vs SMA{slow} {slow_now:.2f}; prior {fast_prev:.2f} vs {slow_prev:.2f}"
     return Signal(symbol, action, ordered[-1].timestamp, fast_now, slow_now, reason, fast, slow)

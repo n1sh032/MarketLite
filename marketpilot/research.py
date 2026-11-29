@@ -1,12 +1,13 @@
 """Offline comparison of daily crossovers and month-end trend signals."""
 import argparse
+from collections import deque
 from datetime import datetime, timezone
 import json
 import math
 from pathlib import Path
 from statistics import mean, stdev
 
-from .strategy import Bar, moving_average_signal
+from .strategy import Bar, crossover_action, moving_average_signal
 
 
 def load_prices(path, symbol):
@@ -24,9 +25,46 @@ def load_prices(path, symbol):
     return bars
 
 
+def _crossover_targets(bars, start):
+    fast, slow = deque(maxlen=20), deque(maxlen=50)
+    previous = averages = None
+    position = 0
+    for i, execution_bar in enumerate(bars):
+        if i:
+            bar = bars[i - 1]
+            if previous and (bar.timestamp < previous.timestamp or bar.symbol.upper() != previous.symbol.upper()):
+                fast.clear()
+                slow.clear()
+                averages = None
+            if bar.complete and math.isfinite(bar.close) and bar.close > 0:
+                fast.append(bar.close)
+                slow.append(bar.close)
+            else:
+                fast.clear()
+                slow.clear()
+            # Sum each window in the same order as the desk. Incrementally
+            # adding and subtracting prices can drift at an exact crossover.
+            current = (sum(fast) / 20, sum(slow) / 50) if len(slow) == 50 else None
+            if bar.timestamp.year >= start and execution_bar.timestamp.year >= start:
+                if averages and current:
+                    action = crossover_action(*averages, *current)
+                else:
+                    # Preserve the desk's filtering, sorting and validation
+                    # for short histories and windows spanning irregular bars.
+                    action = moving_average_signal(bars[max(0, i - 51):i]).action
+                if action != "hold":
+                    position = int(action == "buy")
+            averages = current
+            previous = bar
+        yield position
+
+
 def targets(bars, rule, start):
     # Each evaluation starts in cash. A month is complete when the next
     # session arrives. Its signal can execute at that new session's close.
+    if rule == "20/50":
+        yield from _crossover_targets(bars, start)
+        return
     history = []
     position = 0
     for i, bar in enumerate(bars):
@@ -37,10 +75,6 @@ def targets(bars, rule, start):
         if bar.timestamp.year >= start:
             if rule == "hold":
                 position = 1
-            elif rule == "20/50" and i and previous.timestamp.year >= start:
-                signal = moving_average_signal(bars[max(0, i-51):i])
-                if signal.action != "hold":
-                    position = int(signal.action == "buy")
             elif isinstance(rule, int) and new_month and len(history) >= rule:
                 position = int(history[-1] > mean(history[-rule:]))
         yield position
