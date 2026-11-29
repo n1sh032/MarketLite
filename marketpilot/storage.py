@@ -60,7 +60,12 @@ class Store:
             row = self.connection.execute(
                 "SELECT MIN(day) FROM forward_sessions WHERE study=? AND symbol=?", key
             ).fetchone()
-            if timely:
+            existing = {entry["day"]: entry for entry in self.connection.execute(
+                """SELECT day, action, end_day FROM forward_sessions
+                   WHERE study=? AND symbol=? AND day BETWEEN ? AND ?""",
+                (*key, dates[0], dates[-1]),
+            )}
+            if timely and dates[-1] not in existing:
                 self.connection.execute(
                     """INSERT OR IGNORE INTO forward_sessions
                        (study,symbol,day,action,recorded_at,reference_close) VALUES(?,?,?,?,?,?)""",
@@ -69,16 +74,23 @@ class Store:
             if row[0] is None:
                 return
             # Missing means a bar exists in the feed but no eligible signal was recorded that day.
-            missed = (day for day in dates if day >= row[0] and (day < dates[-1] or not timely))
-            self.connection.executemany(
-                "INSERT OR IGNORE INTO forward_sessions(study,symbol,day) VALUES(?,?,?)",
-                ((*key, day) for day in missed),
-            )
-            self.connection.executemany(
-                """UPDATE forward_sessions SET end_day=?, price_return=?
-                   WHERE study=? AND symbol=? AND day=? AND action IS NOT NULL AND end_day IS NULL""",
-                ((end_day, change, *key, day) for day, (end_day, change) in outcomes.items()),
-            )
+            missed = [(*key, day) for day in dates if day not in existing and day >= row[0]
+                      and (day < dates[-1] or not timely)]
+            if missed:
+                self.connection.executemany(
+                    "INSERT OR IGNORE INTO forward_sessions(study,symbol,day) VALUES(?,?,?)", missed
+                )
+            scores = []
+            for day, entry in existing.items():
+                if entry["action"] is not None and entry["end_day"] is None and day in outcomes:
+                    end_day, change = outcomes[day]
+                    scores.append((end_day, change, *key, day))
+            if scores:
+                self.connection.executemany(
+                    """UPDATE forward_sessions SET end_day=?, price_return=?
+                       WHERE study=? AND symbol=? AND day=? AND action IS NOT NULL AND end_day IS NULL""",
+                    scores,
+                )
 
     def forward_summary(self, study):
         with self._lock:

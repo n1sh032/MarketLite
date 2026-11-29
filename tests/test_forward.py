@@ -42,5 +42,10 @@ def test_forward_study_freezes_calls_and_scores_only_after_twenty_sessions(tmp_p
         assert rows["buy"]["mean_return"] == pytest.approx(.20)
         assert rows["hold"]["scored"] == 0
         assert rows[None]["scored"] == 0
+        statements = []
+        store.connection.set_trace_callback(statements.append)
+        capture(replace(first, timestamp=bars[21].timestamp, action="sell"), corrected)
+        assert not any(sql.startswith(("INSERT", "UPDATE", "DELETE")) for sql in statements)
+        assert store.forward_summary(STUDY) == list(rows.values())
     finally:
         store.close()
