@@ -57,16 +57,19 @@ orders fill at the next session open with five basis points of one-way costs.
 Credit dividends on ex-date to shareholders entering the session. Mark open
 positions at the closing price on December 31. The historical files include 2024
 for warm-up. The first decision is made after the first 2025 close. The monthly
-candidate acts at the end of each month and passive holding buys once.
+candidate confirms the previous month's final observed close at the first
+available close of the new month, then fills at the following session's open.
+It requires eight consecutive observed months and carries no pending decision
+from the warm-up year. Passive holding buys once.
 
 | Rule | Net P&L | Worst account drawdown | Mean closing exposure | Fills | Rejected |
 |---|---:|---:|---:|---:|---:|
 | Daily 20/50 | $139.51 | -0.086% | 0.817% | 12 | 3 |
-| Eight-month | $125.94 | -0.100% | 0.901% | 7 | 0 |
+| Eight-month | $105.75 | -0.100% | 0.896% | 7 | 0 |
 | Buy and hold one share each | $196.51 | -0.264% | 1.311% | 3 | 0 |
 
 All three rejections were sells from a flat position. At 20 basis points the
-respective profits were $132.36, $121.63 and $194.64. Closing exposure explains
+respective profits were $132.36, $101.42 and $194.64. Closing exposure explains
 why account returns and drawdowns are small. This already-examined year serves
 as an execution comparison. Opening prints approximate fills and the simulation
 assumes complete data, immediate acknowledgments and a single fill per order.
@@ -90,7 +93,7 @@ exposure target. The strategies still decide independently when to invest.
 | Rule | Starting balance | 2024 mean exposure | 2025 mean exposure | 2025 return | Worst 2025 drawdown |
 |---|---:|---:|---:|---:|---:|
 | Daily 20/50 | $100,000 | 0.5880% | 0.8172% | 0.1395% | -0.0861% |
-| Eight-month | $167,944 | 0.5880% | 0.5367% | 0.0750% | -0.0596% |
+| Eight-month | $167,205 | 0.5880% | 0.5359% | 0.0632% | -0.0599% |
 | Buy and hold | $197,935 | 0.5880% | 0.6624% | 0.0993% | -0.1332% |
 
 The daily crossover led in account return while the monthly rule had the smallest
@@ -114,7 +117,7 @@ profit. Subtract simulated costs separately to recover net account P&L.
 | 2025 rule | Average holdings contribution | Timing contribution | Costs | Net profit |
 |---|---:|---:|---:|---:|
 | Daily 20/50 | $119.17 | $22.72 | $2.38 | $139.51 |
-| Eight-month | $130.78 | -$3.40 | $1.44 | $125.94 |
+| Eight-month | $129.99 | -$22.79 | $1.45 | $105.75 |
 | One share each | $197.14 | $0.00 | $0.63 | $196.51 |
 
 Daily crossover timing contributed $18.54 on AAPL, $11.36 on MSFT and
@@ -134,9 +137,9 @@ of future performance.
 | Year | Rule | Actual gross profit | Median shifted profit | Shifts earning more |
 |---|---|---:|---:|---:|
 | 2024 | Daily 20/50 | $61.61 | $116.49 | 229 / 250 |
-| 2024 | Eight-month | $175.90 | $201.32 | 172 / 250 |
+| 2024 | Eight-month | $159.68 | $199.73 | 202 / 250 |
 | 2025 | Daily 20/50 | $141.89 | $123.57 | 103 / 248 |
-| 2025 | Eight-month | $127.38 | $123.64 | 120 / 248 |
+| 2025 | Eight-month | $107.20 | $125.17 | 131 / 248 |
 
 Passive holding tied under every shift in both years. Both years were already
 examined. The positive 2025 crossover timing contribution did not repeat in 2024.
