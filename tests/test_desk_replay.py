@@ -32,6 +32,23 @@ def test_fill_gap_cannot_overdraw_cash():
     assert result["rejection_reasons"] == {"Insufficient cash at fill": 1}
 
 
+def test_monthly_signal_waits_for_rollover_then_trades_at_following_open():
+    rows = [Session(Bar("SPY", datetime(2024, month, 28, tzinfo=NY), 10), 10)
+            for month in range(6, 13)]
+    for month, day, opening, close in [(1, 31, 10, 20), (2, 3, 88, 1), (2, 4, 32, 34)]:
+        rows.append(Session(Bar("SPY", datetime(2025, month, day, tzinfo=NY), close), opening))
+
+    def run(history):
+        return replay({"SPY": history}, 2025, "8-month", capital=1000, cost_bps=0)
+
+    assert run(rows[:-1])["fills"] == 0
+    result = run(rows)
+    assert result["fills"] == 1
+    assert result["cash"] == 968
+    assert result["equity"] == 1002
+    assert run([row for row in rows if row.bar.timestamp.month != 9])["fills"] == 0
+
+
 def test_passive_timing_is_zero_and_gains_reconcile_after_fees():
     result = replay({"SPY": sessions("SPY")}, 2025, "hold", capital=1000, cost_bps=10)
     gains = result["attribution"]["SPY"]

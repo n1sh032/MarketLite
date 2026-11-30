@@ -1,6 +1,6 @@
 """Replay a single calendar year with one shared paper account and next-open fills."""
 import argparse
-from collections import Counter
+from collections import Counter, deque
 from dataclasses import dataclass
 from datetime import datetime
 import json
@@ -97,7 +97,7 @@ def replay(series, year, rule="20/50", *, capital=100000, cost_bps=5, limits=Non
     intervals = []
     measured_sessions = 0
     pending = {}
-    months = {s: [] for s in symbols}
+    months = {s: deque(maxlen=8) for s in symbols}
     rejected = Counter()
     exposure = []
     fills = 0
@@ -105,10 +105,19 @@ def replay(series, year, rule="20/50", *, capital=100000, cost_bps=5, limits=Non
     for i, day in enumerate(dates):
         if day.year > year:
             break
-        month_end = i + 1 < len(dates) and day.month != dates[i+1].month
-        if month_end:
-            for s in symbols:
-                months[s].append(series[s][i].bar.close)
+        monthly_decision = False
+        if rule == "8-month" and i:
+            prior = dates[i - 1]
+            elapsed_months = (day.year - prior.year) * 12 + day.month - prior.month
+            if elapsed_months == 1:
+                for s in symbols:
+                    months[s].append(series[s][i - 1].bar.close)
+                # Confirm the rollover at this close and fill at the next open.
+                # The account starts flat with no order carried from last year.
+                monthly_decision = prior.year == year
+            elif elapsed_months > 1:
+                for closes in months.values():
+                    closes.clear()
         if rule == "ewmac":
             for symbol in symbols:
                 close = series[symbol][i].bar.close
@@ -176,8 +185,8 @@ def replay(series, year, rule="20/50", *, capital=100000, cost_bps=5, limits=Non
                 side = confirmed_cross(window, holdings[s])
             elif rule == "hold":
                 side = "buy" if len(exposure) == 1 else "hold"
-            elif month_end and len(months[s]) >= 8:
-                target = int(price > sum(months[s][-8:])/8)
+            elif monthly_decision and len(months[s]) == 8:
+                target = int(months[s][-1] > sum(months[s]) / 8)
                 side = "hold" if holdings[s] == target else ("buy" if target else "sell")
             else:
                 side = "hold"
