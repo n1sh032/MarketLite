@@ -8,6 +8,31 @@ from marketpilot.storage import Store
 from marketpilot.strategy import Bar, Signal
 
 
+def test_benchmark_uses_only_scored_pairs_with_identical_dates():
+    store = Store(":memory:")
+    try:
+        with store.connection:
+            store.connection.executemany(
+                "INSERT INTO forward_sessions(study,symbol,day,end_day,action,price_return) VALUES(?,?,?,?,?,?)",
+                [(STUDY, "AAPL", "2025-01-02", "2025-01-31", "buy", .03),
+                 (STUDY, "SPY", "2025-01-02", "2025-01-31", "hold", .05),
+                 (STUDY, "AAPL", "2025-01-03", "2025-02-03", "buy", .10),
+                 (STUDY, "SPY", "2025-01-03", "2025-02-04", "hold", .04),
+                 ("other", "SPY", "2025-01-03", "2025-02-03", "hold", .20),
+                 (STUDY, "MSFT", "2025-01-06", None, "sell", None)],
+            )
+        rows = {row["symbol"]: row for row in store.forward_summary(STUDY)}
+        assert rows["AAPL"]["scored"] == 2
+        assert rows["AAPL"]["matched_sessions"] == 1
+        assert rows["AAPL"]["mean_return"] == pytest.approx(.065)
+        assert rows["AAPL"]["mean_excess_return"] == pytest.approx(-.02)
+        for symbol in ("SPY", "MSFT"):
+            assert rows[symbol]["matched_sessions"] == 0
+            assert rows[symbol]["mean_excess_return"] is None
+    finally:
+        store.close()
+
+
 def test_forward_study_freezes_calls_and_scores_only_after_twenty_sessions(tmp_path):
     now = datetime(2025, 1, 2, 16, 15, tzinfo=NY)
     bars = []

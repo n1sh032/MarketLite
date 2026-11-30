@@ -95,9 +95,15 @@ class Store:
     def forward_summary(self, study):
         with self._lock:
             rows = self.connection.execute(
-                """SELECT symbol, action, COUNT(*) AS sessions, COUNT(price_return) AS scored,
-                          AVG(price_return) AS mean_return, MAX(day) AS latest
-                   FROM forward_sessions WHERE study=? GROUP BY symbol,action ORDER BY symbol,action""",
+                """SELECT s.symbol, s.action, COUNT(*) AS sessions, COUNT(s.price_return) AS scored,
+                          AVG(s.price_return) AS mean_return, MAX(s.day) AS latest,
+                          COUNT(s.price_return - spy.price_return) AS matched_sessions,
+                          AVG(s.price_return - spy.price_return) AS mean_excess_return
+                   FROM forward_sessions AS s
+                   LEFT JOIN forward_sessions AS spy
+                     ON spy.study=s.study AND spy.symbol='SPY' AND s.symbol!='SPY'
+                    AND spy.day=s.day AND spy.end_day=s.end_day
+                   WHERE s.study=? GROUP BY s.symbol,s.action ORDER BY s.symbol,s.action""",
                 (study,),
             ).fetchall()
         return [dict(row) for row in rows]
