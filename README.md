@@ -8,13 +8,21 @@ Requires Python 3.11 or newer.
 
 ```powershell
 py -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install -e ".[test]"
-Copy-Item .env.example .env
-uvicorn marketpilot.app:app --host 127.0.0.1 --port 8000
+.\.venv\Scripts\python.exe -m pip install -e ".[test]"
+if (!(Test-Path -LiteralPath .env)) { Copy-Item .env.example .env }
+.\.venv\Scripts\python.exe -m uvicorn marketpilot.app:app --host 127.0.0.1 --port 8000
 ```
 
-Open http://127.0.0.1:8000. The app binds to localhost by default. Run tests with `python -m pytest`.
+Open http://127.0.0.1:8000. The app binds to localhost by default. Run tests with `.\.venv\Scripts\python.exe -m pytest`.
+
+For a first-time demo, leave both key fields blank and select **Run analysis**.
+Check that the data source says **Illustrative demo** and that the dashboard
+shows a dated signal for each configured symbol. To start a connected paper
+trial, stop the server, set both paper keys in `.env`, and set
+`MARKETPILOT_DATABASE=marketpilot-paper.sqlite3` to keep the demo data separate.
+Restart the server, check for **Alpaca IEX**, then use **Check now** under
+**Daily paper reconciliation**. A hold signal is a normal outcome. The
+collector needs the server running and the laptop awake at the scheduled time.
 
 ## Modes
 
