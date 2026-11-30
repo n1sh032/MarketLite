@@ -1,4 +1,6 @@
 import asyncio
+import json
+import multiprocessing
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from threading import Event
@@ -56,6 +58,65 @@ def paper(monkeypatch, tmp_path):
 
 def run():
     return desk.run_analysis(desk.RunRequest(submit_paper_orders=True, confirmed=True))
+
+
+def _run_paper_session(broker_file, recovered, signal_time):
+    from fastapi.testclient import TestClient
+
+    account = PaperAccount()
+    account.daily_bars = lambda symbol: [
+        Bar(symbol, signal_time - timedelta(days=50-i), 101 if i == 50 else 100)
+        for i in range(51)
+    ]
+    desk.broker = account
+    desk.settings = replace(desk.settings, symbols=("AAPL",), paper_orders_enabled=True)
+    account.close = lambda: None
+    if recovered:
+        order = json.loads(broker_file.read_text())
+        stamp = datetime.now(timezone.utc).isoformat()
+        order.update(status="filled", filled_qty="1", filled_avg_price="101", filled_at=stamp)
+        account.history.append(order)
+        account.positions = lambda: [dict(symbol="AAPL", qty="1", market_value="101")]
+        account.account = lambda: dict(cash="9899", equity="10000", last_equity="10000")
+        account.fills_between = lambda start, end: [
+            dict(id="fill-1", order_id=order["id"], symbol="AAPL", side="buy",
+                 transaction_time=stamp, qty="1", cum_qty="1", price="101")
+        ]
+    else:
+        account.outcome = "timeout"
+    with TestClient(desk.app, base_url="http://localhost") as client:
+        if recovered:
+            report = client.post("/api/daily-report", json={}).json()
+            assert report["status"] == "matched" and len(report["fills"]) == 1
+            assert report["broker_positions"] == {"AAPL": "1"}
+        response = client.post("/api/run", json={"submit_paper_orders": True, "confirmed": True})
+        assert response.status_code == 200
+        if recovered:
+            assert account.submissions == 0
+            assert desk.store.execution_ledger()[0]["filled_quantity"] == 1
+        else:
+            assert account.submissions == 1
+            assert desk.store.execution_ledger()[0]["status"] == "submitting"
+            broker_file.write_text(json.dumps(account.history[0]))
+
+
+def test_paper_trial_after_a_process_restart(tmp_path, monkeypatch):
+    monkeypatch.setenv("MARKETPILOT_DATABASE", str(tmp_path / "trial.sqlite3"))
+    monkeypatch.setenv("ALPACA_PAPER_API_KEY", " ")
+    monkeypatch.setenv("ALPACA_PAPER_API_SECRET", " ")
+    monkeypatch.setenv("MARKETPILOT_PAPER_ORDERS_ENABLED", "false")
+    signal_time = datetime.now(timezone.utc) - timedelta(hours=1)
+    for recovered in (False, True):
+        worker = multiprocessing.get_context("spawn").Process(
+            target=_run_paper_session, args=(tmp_path / "broker.json", recovered, signal_time)
+        )
+        worker.start()
+        worker.join(45)
+        if worker.is_alive():
+            worker.terminate()
+            worker.join()
+            pytest.fail("Paper trial process timed out")
+        assert worker.exitcode == 0
 
 
 def test_stop_survives_database_reopen_and_requires_explicit_clear(paper, tmp_path):
