@@ -14,6 +14,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from .broker import AlpacaPaperBroker, BrokerError, DemoBroker
 from .config import load_settings
 from .data import demo_bars, validate_bars
+from .daily_report import collect
 from .forward import STUDY, observe
 from .portfolio import gross_exposure
 from .risk import RiskLimits, assess_order
@@ -38,7 +39,7 @@ if last_successful_run:
     if restored_time.tzinfo is None:
         restored_time = restored_time.replace(tzinfo=timezone.utc)
     last_successful_run = restored_time.isoformat()
-state = {"status": "stopped", "paused": False, "emergency_stop": False,
+state = {"status": "stopped", "paused": False, "emergency_stop": store.emergency_stopped(),
          "last_data_refresh": last_successful_run, "last_run": last_successful_run,
          "last_error": None, "broker_error": None,
          "reconciled": isinstance(broker, DemoBroker)}
@@ -140,6 +141,7 @@ def dashboard():
             "account": account, "positions": positions, "signals": store.signals(), "orders": visible_orders,
             "exposure": exposure, "execution_ledger": store.execution_ledger(),
             "forward_study": store.forward_summary(STUDY),
+            "daily_report": store.daily_report(),
             "audit": store.rows("audit", 30), "symbols": settings.symbols,
             "limits": {"max_quantity": risk_limits.max_quantity,
                        "max_notional": risk_limits.max_notional,
@@ -256,6 +258,28 @@ async def scheduled_analysis():
         store.audit("scheduler_error", {"message":message})
     state["next_scheduled_run"] = next_run().isoformat()
 
+    if not isinstance(broker, DemoBroker):
+        await refresh_daily_report()
+
+
+report_lock = asyncio.Lock()
+
+
+@app.post("/api/daily-report")
+async def refresh_daily_report():
+    if isinstance(broker, DemoBroker):
+        raise HTTPException(409, "Connect a paper account to generate the daily report")
+    async with report_lock:
+        return await asyncio.to_thread(collect, store, broker, reconcile_paper_state)
+
+
+@app.get("/api/daily-report/{day}")
+def saved_daily_report(day: str):
+    result = store.daily_report(day)
+    if result is None:
+        raise HTTPException(404, "No paper report saved for this date")
+    return result
+
 
 @app.post("/api/pause")
 async def pause():
@@ -269,4 +293,21 @@ async def pause():
 async def emergency_stop():
     state["emergency_stop"] = True; state["status"] = "stopped"
     store.audit("emergency_stop", {"active":True})
+    return state
+
+
+class ClearStopRequest(BaseModel):
+    confirmed: bool = False
+
+
+@app.post("/api/emergency-stop/clear")
+async def clear_stop(request: ClearStopRequest):
+    if not request.confirmed:
+        raise HTTPException(400, "Confirm before clearing the emergency stop")
+    if run_lock.locked():
+        raise HTTPException(409, "Wait for the active run to finish before clearing the stop")
+    if state["emergency_stop"]:
+        store.audit("emergency_stop_cleared", {})
+        state["emergency_stop"] = False
+        state["status"] = "paused" if state["paused"] else "stopped"
     return state

@@ -28,6 +28,7 @@ class Store:
         );
         CREATE TABLE IF NOT EXISTS audit (id INTEGER PRIMARY KEY, event TEXT NOT NULL, details TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
         CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS daily_reports (day TEXT PRIMARY KEY, payload TEXT NOT NULL);
         """)
         self.connection.commit()
 
@@ -42,6 +43,36 @@ class Store:
                 "SELECT created_at FROM audit WHERE event=? ORDER BY id DESC LIMIT 1", (event,)
             ).fetchone()
         return row["created_at"] if row else None
+
+    def emergency_stopped(self):
+        with self._lock:
+            row = self.connection.execute(
+                """SELECT event FROM audit WHERE event IN ('emergency_stop','emergency_stop_cleared')
+                   ORDER BY id DESC LIMIT 1"""
+            ).fetchone()
+        return bool(row and row["event"] == "emergency_stop")
+
+    def daily_run_events(self, start, end):
+        with self._lock:
+            rows = self.connection.execute(
+                """SELECT event, COUNT(*) AS count FROM audit WHERE created_at>=? AND created_at<?
+                   AND event IN ('analysis_completed','scheduler_completed','scheduler_error',
+                                 'analysis_error','scheduler_started') GROUP BY event""", (start, end)
+            )
+            return {row["event"]: row["count"] for row in rows}
+
+    def save_daily_report(self, report):
+        with self._lock, self.connection:
+            self.connection.execute("INSERT OR REPLACE INTO daily_reports(day,payload) VALUES(?,?)",
+                                    (report["day"], json.dumps(report, allow_nan=False)))
+
+    def daily_report(self, day=None):
+        with self._lock:
+            row = self.connection.execute(
+                "SELECT payload FROM daily_reports WHERE day=?" if day else
+                "SELECT payload FROM daily_reports ORDER BY day DESC LIMIT 1", (day,) if day else ()
+            ).fetchone()
+        return json.loads(row["payload"]) if row else None
 
     def record_signal(self, signal: dict[str, Any]) -> None:
         with self._lock:

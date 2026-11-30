@@ -58,6 +58,22 @@ def run():
     return desk.run_analysis(desk.RunRequest(submit_paper_orders=True, confirmed=True))
 
 
+def test_stop_survives_database_reopen_and_requires_explicit_clear(paper, tmp_path):
+    asyncio.run(desk.emergency_stop())
+    desk.store.close()
+    desk.store = Store(tmp_path / "desk.db")
+    desk.state["emergency_stop"] = desk.store.emergency_stopped()
+    with pytest.raises(HTTPException) as stopped:
+        asyncio.run(run())
+    assert stopped.value.status_code == 409
+    with pytest.raises(HTTPException):
+        asyncio.run(desk.clear_stop(desk.ClearStopRequest()))
+    assert desk.store.emergency_stopped()
+    asyncio.run(desk.clear_stop(desk.ClearStopRequest(confirmed=True)))
+    assert not desk.store.emergency_stopped()
+    assert paper.submissions == 0
+
+
 def test_stop_during_portfolio_read(paper, monkeypatch):
     entered, release = Event(), Event()
 
