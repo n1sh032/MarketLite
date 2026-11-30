@@ -14,6 +14,7 @@ async function refresh(){try{
  $('submitOrders').disabled=d.state.status==='running';
  $('run').disabled=d.state.paused||d.state.emergency_stop||d.state.status==='running';
  $('pause').textContent=d.state.paused?'Resume':'Pause'; $('pause').disabled=d.state.emergency_stop;
+ $('clearStop').hidden=!d.state.emergency_stop; $('stop').disabled=d.state.emergency_stop;
  $('lastDataRefresh').textContent=d.state.last_data_refresh?'Last data refresh '+new Date(d.state.last_data_refresh).toLocaleString():'Market data not refreshed yet';
  $('brokerHealth').textContent=d.demo?'Demo account · no broker reconciliation needed':d.state.reconciled?'Paper broker reconciled':'Paper broker reconciliation required';
  $('equity').textContent=d.account?fmt(d.account.equity):'Unavailable'; $('cash').textContent=d.account?fmt(d.account.cash):'Unavailable'; $('accountLabel').textContent=d.demo?d.demo_label:(d.account?'Connected paper account':'Paper account unavailable'); $('source').textContent=d.demo?'Illustrative demo':'Alpaca IEX'; $('positionCount').textContent=d.account?d.positions.length:'Unavailable'; $('exposure').textContent='Gross exposure '+fmt(d.exposure);
@@ -26,6 +27,16 @@ async function refresh(){try{
    return `<tr><td>${esc(row.symbol)}</td><td>${esc(row.action || 'Missed')}</td><td>${esc(row.sessions)}</td><td>${esc(row.scored)}</td><td>${change}</td><td>${esc(row.matched_sessions)}</td><td>${excess}</td><td>${esc(row.latest)}</td></tr>`;
  }).join('') || '<tr><td colspan="8">Awaiting the first after-close paper data observation.</td></tr>';
  const ledger = d.execution_ledger || [];
+ $('reportRefresh').disabled=d.demo;
+ const report=d.daily_report;
+ if(report){
+   const runs=report.runs;
+   $('reportSummary').textContent=`${report.day} (New York) · ${runs.analysis_completed || 0} completed analyses · ${runs.scheduler_completed || 0} completed scheduled runs · ${runs.scheduler_error || 0} scheduled failures · Order and position check: ${report.status} · Checked ${new Date(report.checked_at).toLocaleTimeString()}`;
+   const details=report.status==='unavailable'?[report.error]:[
+     `Broker cash ${fmt(report.broker_cash)} · ${report.fills.length} broker fills · Positions: ${Object.entries(report.broker_positions).map(([s,q])=>s+' '+q).join(', ')||'none'}`,
+     ...report.fills.map(f=>`${f.symbol} ${f.side} ${f.qty} at ${fmt(f.price)}`), ...report.issues];
+   $('reportDetails').innerHTML=details.map(line=>`<li>${esc(line)}</li>`).join('');
+ }
  $('ledger').innerHTML = ledger.map(row => {
    const difference = row.adverse_bps == null ? '—' : row.adverse_bps.toFixed(1);
    return `<tr><td>${esc(row.symbol)}</td><td>${esc(row.side)}</td><td>${esc(row.status)}</td><td>${fmt(row.reference_close)}</td><td>${esc(row.filled_quantity ?? '—')}</td><td>${fmt(row.fill_price)}</td><td>${difference}</td></tr>`;
@@ -49,5 +60,7 @@ $('submitOrders').addEventListener('click',async()=>{
  }catch(e){show(e.message);await refresh()}
 });
 $('pause').addEventListener('click',async()=>{try{const d=await request('/api/pause',{});$('pause').textContent=d.paused?'Resume':'Pause';await refresh()}catch(e){show(e.message)}});
-$('stop').addEventListener('click',async()=>{if(!confirm('Emergency stop will prevent future analysis and paper order submissions. Continue?'))return;try{await request('/api/emergency-stop',{});show('Emergency stop is active. Restart the application to clear it.');await refresh()}catch(e){show(e.message)}});
+$('stop').addEventListener('click',async()=>{if(!confirm('Emergency stop will prevent future analysis and paper order submissions. Continue?'))return;try{await request('/api/emergency-stop',{});show('Emergency stop active. It stays active after restart.');await refresh()}catch(e){show(e.message)}});
+$('clearStop').addEventListener('click',async()=>{if(!confirm('Clear the emergency stop and allow future runs?'))return;try{await request('/api/emergency-stop/clear',{confirmed:true});show('Emergency stop cleared.');await refresh()}catch(e){show(e.message)}});
+$('reportRefresh').addEventListener('click',async()=>{try{$('reportRefresh').disabled=true;await request('/api/daily-report',{});await refresh()}catch(e){show(e.message);await refresh()}});
 refresh();setInterval(refresh,30000);

@@ -66,7 +66,18 @@ After an uncertain submission, inspect the order by client order ID in the paper
 broker and refresh the dashboard. Reconciliation checks the latest 100 broker
 orders and looks up missing unresolved intents by client order ID. An unmatched local intent continues to block new orders for that symbol.
 Emergency stop prevents further dispatches. Orders already dispatched remain at
-the broker. Restarting the single worker clears the stop.
+the broker. The stop survives restarts with the same database. Use **Clear
+emergency stop** on the dashboard and confirm to allow future runs.
+
+The daily paper reconciliation runs after each scheduled analysis attempt while
+MarketPilot is running. Use **Check now** for an intraday snapshot, including
+while stopped. Each New York date has a saved report at
+`/api/daily-report/YYYY-MM-DD`. The report lists completed analyses, scheduled
+run evidence, broker fill activities, and differences between cumulative local
+fills and current broker share quantities. Outside trades or pre-existing
+positions can legitimately cause differences. Cash is the broker-reported
+balance. MarketPilot has no independent cash ledger. A failed check is labeled
+unavailable and preserves the previous successful snapshot for that date.
 
 Check the collector's local audit history while the server runs:
 
