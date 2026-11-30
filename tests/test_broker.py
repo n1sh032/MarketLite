@@ -15,6 +15,29 @@ def broker_with(handler):
     return broker
 
 
+@pytest.mark.parametrize("repeat", [False, True])
+def test_fill_activity_pagination_uses_last_id_and_detects_repeats(repeat):
+    from datetime import datetime, timedelta, timezone
+    start = datetime(2025, 1, 2, tzinfo=timezone.utc)
+    broker = AlpacaPaperBroker("paper-key", "paper-secret")
+    def handler(request):
+        assert request.url.path == "/v2/account/activities/FILL"
+        if "page_token" not in request.url.params:
+            return httpx.Response(200, json=[{"id": str(i)} for i in range(100)])
+        assert request.url.params["page_token"] == "99"
+        return httpx.Response(200, json=[{"id": "99" if repeat else "100"}])
+    broker.client.close()
+    broker.client = httpx.Client(base_url=PAPER_URL, transport=httpx.MockTransport(handler))
+    try:
+        if repeat:
+            with pytest.raises(BrokerError, match="repeated"):
+                broker.fills_between(start, start + timedelta(days=1))
+        else:
+            assert len(broker.fills_between(start, start + timedelta(days=1))) == 101
+    finally:
+        broker.close()
+
+
 def test_order_timeout_is_uncertain_and_is_not_retried():
     calls = 0
 

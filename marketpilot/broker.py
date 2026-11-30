@@ -71,6 +71,23 @@ class AlpacaPaperBroker:
             raise BrokerError("Unexpected paper order lookup response")
         return order
 
+    def fills_between(self, start, end):
+        params = {"after": start.isoformat(), "until": end.isoformat(),
+                  "direction": "asc", "page_size": 100}
+        fills, seen = [], set()
+        while True:
+            page = self._get("/v2/account/activities/FILL", params=params)
+            if not isinstance(page, list):
+                raise BrokerError("Unexpected fill activity response")
+            for fill in page:
+                if not isinstance(fill, dict) or not fill.get("id") or fill["id"] in seen:
+                    raise BrokerError("Invalid or repeated fill activity")
+                seen.add(fill["id"])
+                fills.append(fill)
+            if len(page) < 100:
+                return fills
+            params["page_token"] = page[-1]["id"]
+
     def daily_bars(self, symbol: str, limit: int = 100, *, now: datetime | None = None) -> list[Bar]:
         ny = ZoneInfo("America/New_York")
         now_ny = now.astimezone(ny) if now else datetime.now(ny)
