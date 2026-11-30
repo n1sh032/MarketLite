@@ -22,8 +22,9 @@ async function refresh(){try{
  const forward = d.forward_study || [];
  $('forward').innerHTML = forward.map(row => {
    const change = row.mean_return == null ? '&mdash;' : (100 * row.mean_return).toFixed(2) + '%';
-   return `<tr><td>${esc(row.symbol)}</td><td>${esc(row.action || 'Missed')}</td><td>${esc(row.sessions)}</td><td>${esc(row.scored)}</td><td>${change}</td><td>${esc(row.latest)}</td></tr>`;
- }).join('') || '<tr><td colspan="6">Awaiting the first after-close paper data observation.</td></tr>';
+   const excess = row.mean_excess_return == null ? '—' : (100 * row.mean_excess_return).toFixed(2) + ' pp';
+   return `<tr><td>${esc(row.symbol)}</td><td>${esc(row.action || 'Missed')}</td><td>${esc(row.sessions)}</td><td>${esc(row.scored)}</td><td>${change}</td><td>${esc(row.matched_sessions)}</td><td>${excess}</td><td>${esc(row.latest)}</td></tr>`;
+ }).join('') || '<tr><td colspan="8">Awaiting the first after-close paper data observation.</td></tr>';
  const ledger = d.execution_ledger || [];
  $('ledger').innerHTML = ledger.map(row => {
    const difference = row.adverse_bps == null ? '—' : row.adverse_bps.toFixed(1);

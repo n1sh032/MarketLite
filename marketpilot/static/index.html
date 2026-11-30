@@ -19,6 +19,7 @@
 <div class="tablewrap"><table><thead><tr><th>Symbol</th><th>Side</th><th>Status</th><th>Signal close</th><th>Filled shares</th><th>Average fill</th><th>Difference (bps)</th></tr></thead><tbody id="ledger"></tbody></table></div></section>
 <section class="panel"><div class="panel-head"><h2>Forward signal scorecard</h2></div>
 <p>Mean stock price change over the following 20 available IEX sessions, grouped by the first signal recorded after close. Missed sessions have no recorded signal.</p>
-<div class="tablewrap"><table><thead><tr><th>Symbol</th><th>Signal</th><th>Sessions</th><th>Scored</th><th>Mean price change</th><th>Latest session</th></tr></thead><tbody id="forward"></tbody></table></div></section>
+<p>The SPY comparison averages stock return minus SPY return in percentage points across observations with identical start and end dates.</p>
+<div class="tablewrap"><table><thead><tr><th>Symbol</th><th>Signal</th><th>Sessions</th><th>Scored</th><th>Mean price change</th><th>SPY matches</th><th>Mean vs. SPY</th><th>Latest session</th></tr></thead><tbody id="forward"></tbody></table></div></section>
 <footer><span>MarketPilot · Local-first · Paper trading only</span><div><button id="pause">Pause</button><button id="stop" class="danger">Emergency stop</button></div></footer></main>
 <script src="/static/app.js" defer></script></body></html>
