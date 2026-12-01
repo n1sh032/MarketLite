@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta
+import json
 from types import SimpleNamespace
 
 from marketpilot.cloud_collect import collect
@@ -20,7 +21,13 @@ def test_preview_and_retry_preserve_first_after_close_observation(tmp_path):
     assert len(preview["readings"]) == 3 and preview["last_collection"] == []
     first = collect(tmp_path, broker, lambda: close)
     assert [row["action"] for row in first["last_collection"]] == ["buy"] * 3
+    # Simulate the previous deployment's on-disk format.
+    stream = tmp_path / "forward.jsonl"
+    (tmp_path / "forward.json").write_text(json.dumps(
+        [json.loads(line) for line in stream.read_text().splitlines()]))
+    stream.unlink()
     retry = collect(tmp_path, broker, lambda: close + timedelta(hours=1))
     assert retry["last_collection"] == first["last_collection"]
     assert [row["action"] for row in retry["readings"]] == ["sell"] * 3
     assert retry["scorecard"] == first["scorecard"]
+    assert stream.exists()
