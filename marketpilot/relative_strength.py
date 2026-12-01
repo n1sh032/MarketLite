@@ -28,7 +28,7 @@ def load(directory, symbol):
     return rows
 
 
-def replay(series, spy, start, end, rule, cost_bps):
+def replay(series, spy, start, end, rule, cost_bps, *, passive_allocation=1.0):
     dates = [s.bar.timestamp.date() for s in spy]
     if dates != sorted(set(dates)) or any([r.bar.timestamp.date() for r in rows] != dates for rows in series.values()):
         raise ValueError("Expected unique sessions aligned with SPY")
@@ -36,6 +36,8 @@ def replay(series, spy, start, end, rule, cost_bps):
         raise ValueError("Need both boundary sessions and 60 sessions of warm-up")
     if rule not in ("baseline", "filtered", "passive") or not 0 <= cost_bps < 10000:
         raise ValueError("Invalid rule or cost")
+    if not 0 <= passive_allocation <= 1 or (rule != "passive" and passive_allocation != 1):
+        raise ValueError("Partial starting allocation is only supported for passive holding")
     first, last = dates.index(start), dates.index(end)
     cash = dict.fromkeys(series, 1.0)
     shares = dict.fromkeys(series, 0.0)
@@ -48,8 +50,9 @@ def replay(series, spy, start, end, rule, cost_bps):
         for s, side in pending.items():
             opening = series[s][i].opening
             if side == "buy":
-                shares[s] = cash[s] / (opening * (1 + fee))
-                cash[s] = 0.
+                budget = cash[s] * passive_allocation
+                shares[s] = budget / (opening * (1 + fee))
+                cash[s] -= budget
             else:
                 cash[s] = shares[s] * opening * (1 - fee)
                 shares[s] = 0.
@@ -66,7 +69,7 @@ def replay(series, spy, start, end, rule, cost_bps):
         market_ratio = spy[i].bar.close / spy[i-60].bar.close
         for s, prices in bars.items():
             if rule == "passive":
-                if i == first:
+                if i == first and passive_allocation > 0:
                     pending[s] = "buy"
                 continue
             side = moving_average_signal(prices[i-50:i+1]).action
