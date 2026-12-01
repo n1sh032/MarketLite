@@ -2,7 +2,6 @@
 from collections import Counter
 from datetime import datetime, time, timedelta, timezone
 from decimal import Decimal, InvalidOperation
-import json
 
 from .broker import BrokerError
 from .scheduler import NEW_YORK
@@ -28,29 +27,32 @@ def collect(store, broker, reconcile, now=None):
         seen = {order.get("client_order_id") for order in orders}
         for client_id in sorted(store.unresolved_order_ids() - seen):
             issues.append(f"Broker could not confirm local order {client_id}")
-        local = store.rows("orders", -1)
-        local_ids = {row["client_order_id"] for row in local}
-        for client_id in sorted(cid for cid in seen - local_ids if cid and cid.startswith("mp-")):
-            issues.append(f"Broker has a MarketPilot order missing locally: {client_id}")
-        by_id = {row["broker_order_id"]: row for row in local if row["broker_order_id"]}
+        missing = {cid for cid in seen if cid and cid.startswith("mp-")}
+        activity_orders = {a["order_id"] for a in activities}
+        by_id = {}
         expected, actual = Counter(), Counter()
         quantities, closed_today = {}, set()
-        for row in local:
-            payload = json.loads(row["payload"])
-            if payload.get("filled_at"):
-                stamp = datetime.fromisoformat(payload["filled_at"])
+        for row in store.reconciliation_rows():
+            missing.discard(row["client_order_id"])
+            if row["broker_order_id"] in activity_orders:
+                by_id[row["broker_order_id"]] = row
+            if row["filled_at"]:
+                stamp = datetime.fromisoformat(row["filled_at"])
                 if stamp.tzinfo is None:
                     raise ValueError("Order fill lacks timezone")
                 if start <= stamp < end:
                     closed_today.add(row["broker_order_id"])
-            qty = payload.get("filled_qty")
+            qty = row["filled_qty"]
             if qty is None:
                 if row["status"] in {"filled", "partially_filled"}:
                     issues.append(f"Missing filled quantity for {row['client_order_id']}")
                 continue
             quantity = number(qty)
-            quantities[row["broker_order_id"]] = quantity
+            if row["broker_order_id"] in activity_orders:
+                quantities[row["broker_order_id"]] = quantity
             expected[row["symbol"]] += quantity if row["side"] == "buy" else -quantity
+        for client_id in sorted(missing):
+            issues.append(f"Broker has a MarketPilot order missing locally: {client_id}")
         for p in positions:
             actual[p["symbol"]] += number(p["qty"])
         for symbol in sorted(expected.keys() | actual.keys()):

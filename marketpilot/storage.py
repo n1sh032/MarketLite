@@ -37,6 +37,19 @@ class Store:
             self.connection.execute("INSERT INTO audit(event,details) VALUES (?,?)", (event, json.dumps(details, default=str)))
             self.connection.commit()
 
+    def set_pairing_digest(self, digest):
+        with self._lock, self.connection:
+            self.connection.execute(
+                """INSERT OR REPLACE INTO settings(key,value)
+                   VALUES('operator_pair', json_array(?,unixepoch()+120))""", (digest,))
+
+    def consume_pairing_digest(self, digest):
+        with self._lock, self.connection:
+            return self.connection.execute(
+                """DELETE FROM settings WHERE key='operator_pair'
+                   AND json_extract(value,'$[0]')=? AND json_extract(value,'$[1]')>unixepoch()""",
+                (digest,)).rowcount == 1
+
     def latest_event_at(self, event: str) -> str | None:
         with self._lock:
             row = self.connection.execute(
@@ -190,6 +203,18 @@ class Store:
     def has_order(self, client_order_id: str) -> bool:
         with self._lock:
             return self.connection.execute("SELECT 1 FROM orders WHERE client_order_id=?", (client_order_id,)).fetchone() is not None
+
+    def reconciliation_rows(self):
+        with self._lock:
+            cursor = self.connection.execute(
+                """SELECT client_order_id,symbol,side,status,broker_order_id,
+                          json_extract(payload,'$.filled_qty') AS filled_qty,
+                          json_extract(payload,'$.filled_at') AS filled_at
+                   FROM orders""")
+            try:
+                yield from cursor
+            finally:
+                cursor.close()
 
     def pending_buy_symbols(self) -> set[str]:
         statuses = tuple(TERMINAL_ORDER_STATUSES)
