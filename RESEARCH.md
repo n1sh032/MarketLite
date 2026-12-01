@@ -1,5 +1,28 @@
 # Daily crossover versus month-end timing
 
+## Historical replay of the forward scorecard
+
+Run `python -m marketpilot.signal_replay 2017-01-01 2025-12-31` with configured
+paper credentials, then repeat with `2026-01-01 2026-11-30`. The first scored
+signal in the returned IEX history was October 6, 2020. Each decision uses
+the last 51 completed split-adjusted daily closes. Each 20-session stock price
+return is compared with SPY on identical start and end dates. Both endpoints
+must fall within the selected period. These are historical price changes
+before execution costs. The cloud study counts only prospective observations.
+
+| Scoring period | Symbol | Buy signals | Mean buy return minus SPY | Mean hold-day return minus SPY |
+|---|---|---:|---:|---:|
+| Oct 2020–Dec 2025 | AAPL | 18 | −0.34 pp | +0.46 pp |
+| Oct 2020–Dec 2025 | MSFT | 16 | −0.63 pp | +0.31 pp |
+| Jan–Nov 2026 | AAPL | 4 | +0.57 pp | +2.50 pp |
+| Jan–Nov 2026 | MSFT | 2 | −2.13 pp | +0.81 pp |
+
+In each period, half of each stock's buy signals beat SPY. The means include
+overlapping windows. The command also counts disjoint windows separately
+within each symbol and signal type. The 2026 sample contains six buys across
+two stocks, too few to establish reliable differences. The separate 2026
+window is a retrospective check with a frozen rule.
+
 The paper strategy stays at 20/50. The eight-month candidate traded less in all three markets, but its improvement depended heavily on MSFT. AAPL had lower growth and a deeper drawdown. This sample is too narrow for changing the default.
 
 ## Experiment
