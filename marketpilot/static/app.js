@@ -27,6 +27,18 @@ async function refresh(){try{
    return `<tr><td>${esc(row.symbol)}</td><td>${esc(row.action || 'Missed')}</td><td>${esc(row.sessions)}</td><td>${esc(row.scored)}</td><td>${change}</td><td>${esc(row.matched_sessions)}</td><td>${excess}</td><td>${esc(row.latest)}</td></tr>`;
  }).join('') || '<tr><td colspan="8">Awaiting the first after-close paper data observation.</td></tr>';
  const ledger = d.execution_ledger || [];
+ const cloud = d.state.cloud;
+ $('cloudPanel').hidden = !cloud;
+ if (cloud) {
+   const report = cloud.report;
+   $('cloudStatus').textContent = report
+     ? `${cloud.online ? 'Last cloud check' : 'Cached cloud check'} · ${new Date(report.checked_at).toLocaleString()}`
+     : 'Awaiting a saved cloud check.';
+   $('cloudLatest').textContent = report?.last_collection?.length
+     ? 'Latest after-close collection · ' + report.last_collection.map(s=>s.symbol+' '+s.action+' ('+s.day+')').join(', ')
+     : 'Awaiting the first after-close cloud observation.';
+   $('cloudSignals').innerHTML = (report?.readings || []).map(s=>`<li>${esc(s.symbol)} · ${esc(s.action)} · price bar ${esc(s.bar_date)}</li>`).join('');
+ }
  $('reportRefresh').disabled=d.demo;
  const report=d.daily_report;
  if(report){

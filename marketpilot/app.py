@@ -15,6 +15,7 @@ from .broker import AlpacaPaperBroker, BrokerError, DemoBroker
 from .config import load_settings
 from .data import demo_bars, validate_bars
 from .daily_report import collect
+from .cloud_sync import sync_cloud
 from .forward import STUDY, observe
 from .portfolio import gross_exposure
 from .risk import RiskLimits, assess_order
@@ -81,11 +82,19 @@ async def lifespan(app: FastAPI):
             state["broker_error"] = str(exc)
             state["reconciled"] = False
     scheduler_task = asyncio.create_task(run_daily(scheduled_analysis), name="marketpilot-daily-analysis")
+    cloud_checkout = Path(".marketpilot-cloud")
+    cloud_task = None
+    if (cloud_checkout / ".git").is_dir():
+        state["cloud"] = {"online": False, "report": None}
+        cloud_task = asyncio.create_task(sync_cloud(cloud_checkout, state))
     state["next_scheduled_run"] = next_run().isoformat()
     try:
         yield
     finally:
         scheduler_task.cancel()
+        if cloud_task:
+            cloud_task.cancel()
+            await asyncio.gather(cloud_task, return_exceptions=True)
         try:
             await scheduler_task
         except asyncio.CancelledError:

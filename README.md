@@ -26,6 +26,28 @@ collector needs the server running and the laptop awake at the scheduled time.
 
 ## Modes
 
+### Optional cloud collection
+
+The private collector runs on GitHub-hosted Linux runners at 21:15 and 22:45
+UTC each weekday. Both times follow the regular New York close year-round.
+Each run reads AAPL, MSFT and SPY from Alpaca IEX. A manual check can show
+the most recent completed bars. Only a same-date check after 16:00 New York
+time qualifies for the forward study. Repeated checks preserve the first
+observation. Results are committed in the private repository under `results/`.
+
+The deployment workflow template is `deploy/private-collector.yml`. In the
+private deployment it lives at `.github/workflows/collect.yml` alongside the
+reviewed collector modules. The two Alpaca paper credentials are repository
+secrets. The cloud job calls the market-data endpoint only.
+
+To view the results on another PC, clone your private collector repository
+as `.marketpilot-cloud` inside the local MarketLite checkout using the GitHub
+account that owns it. Restart the dashboard. Its **Cloud signal collection**
+panel fetches the saved results on startup and every five minutes while open.
+Cloud observations are kept separate from the local broker and order ledger.
+
+### Local paper account
+
 By default MarketPilot runs without credentials using deterministic illustrative daily bars and a simulated $100,000 account. The dashboard labels these values as demo data; they are not exchange data or a real account balance. The demo broker has no order submission method.
 
 To connect a paper account, set `ALPACA_PAPER_API_KEY` and `ALPACA_PAPER_API_SECRET` in the process environment. They are placeholders in `.env.example`; never commit real values. The trading adapter hard-codes Alpaca's `https://paper-api.alpaca.markets` origin and rejects incomplete credentials. It fetches daily bars from Alpaca's market data API using the IEX feed and includes the current New York date only after 16:00 local time, and skips it beforehand to avoid using an incomplete daily bar. Read-only account/position/order reconciliation runs at startup. Failures block order submission.
