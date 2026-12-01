@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import asyncio
+from hashlib import sha256
+import secrets
+from time import monotonic
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
@@ -8,7 +11,7 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .broker import AlpacaPaperBroker, BrokerError, DemoBroker
@@ -103,7 +106,7 @@ async def lifespan(app: FastAPI):
         store.close()
 
 
-app = FastAPI(title="MarketPilot", lifespan=lifespan)
+app = FastAPI(title="MarketPilot", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")
 
 
@@ -118,10 +121,46 @@ async def protect_browser_controls(request: Request, call_next):
             return JSONResponse({"detail": "Open controls from the local dashboard"}, status_code=403)
         if request.headers.get("content-type", "").split(";")[0].strip() != "application/json":
             return JSONResponse({"detail": "Controls require JSON"}, status_code=415)
-    return await call_next(request)
+        length = request.headers.get("content-length", "")
+        if request.headers.get("transfer-encoding") or not length.isdecimal() or len(length) > 4 or int(length) > 1024:
+            return JSONResponse({"detail": "Controls require a small JSON body"}, status_code=413)
+    if request.url.path.startswith("/api/") and request.url.path != "/api/pair":
+        cookie = request.cookies.get("marketpilot_operator", "")
+        if monotonic() >= session_until or not secrets.compare_digest(cookie.encode(), session_token):
+            return JSONResponse({"detail": "Open the desk with the local MarketPilot pairing command"}, status_code=401)
+    response = await call_next(request)
+    response.headers.update({"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
+                             "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY",
+                             "Content-Security-Policy": "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"})
+    return response
 
 
-class RunRequest(BaseModel):
+class ControlRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, hide_input_in_errors=True)
+
+
+class PairRequest(ControlRequest):
+    token: str = Field(min_length=43, max_length=43)
+
+
+session_token = b""
+session_until = 0.0
+
+
+@app.post("/api/pair")
+async def pair(request: PairRequest):
+    global session_token, session_until
+    if not store.consume_pairing_digest(sha256(request.token.encode()).hexdigest()):
+        raise HTTPException(403, "Pairing link expired or already used")
+    token = secrets.token_urlsafe(32)
+    session_token, session_until = token.encode(), monotonic() + 8 * 3600
+    response = JSONResponse({"paired": True})
+    response.set_cookie("marketpilot_operator", token, httponly=True, samesite="strict",
+                        path="/api", max_age=8 * 3600)
+    return response
+
+
+class RunRequest(ControlRequest):
     submit_paper_orders: bool = False
     confirmed: bool = False
 
@@ -129,6 +168,12 @@ class RunRequest(BaseModel):
 @app.get("/")
 def home():
     return FileResponse(Path(__file__).parent / "static" / "index.html")
+
+
+def order_summary(order):
+    fields = ("symbol", "side", "qty", "quantity", "status", "submitted_at", "created_at",
+              "filled_qty", "filled_avg_price", "client_order_id", "id")
+    return {field: order[field] for field in fields if field in order}
 
 
 @app.get("/api/dashboard")
@@ -147,7 +192,8 @@ def dashboard():
         account = {key: account.get(key) for key in ("equity", "cash", "currency", "status")}
     return {"paper": True, "demo": isinstance(broker, DemoBroker), "demo_label": getattr(broker, "label", None),
             "paper_orders_enabled": settings.paper_orders_enabled,
-            "account": account, "positions": positions, "signals": store.signals(), "orders": visible_orders,
+            "account": account, "positions": [{k:p.get(k) for k in ("symbol","qty","market_value")} for p in positions],
+            "signals": store.signals(), "orders": [order_summary(order) for order in visible_orders],
             "exposure": exposure, "execution_ledger": store.execution_ledger(),
             "forward_study": store.forward_summary(STUDY),
             "daily_report": store.daily_report(),
@@ -231,7 +277,7 @@ async def run_analysis(request: RunRequest):
                                 quantity=qty, client_order_id=client_id,
                             )
                             store.record_order(client_id,symbol,signal.action,qty,str(order.get("status","accepted")),str(order.get("id","")),order)
-                            item["order"] = order
+                            item["order"] = order_summary(order)
                         except BrokerError as exc:
                             if not exc.uncertain:
                                 store.record_order(client_id, symbol, signal.action, qty, "rejected", payload={"error": str(exc)})
@@ -305,7 +351,7 @@ async def emergency_stop():
     return state
 
 
-class ClearStopRequest(BaseModel):
+class ClearStopRequest(ControlRequest):
     confirmed: bool = False
 
 

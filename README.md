@@ -13,7 +13,17 @@ if (!(Test-Path -LiteralPath .env)) { Copy-Item .env.example .env }
 .\.venv\Scripts\python.exe -m uvicorn marketpilot.app:app --host 127.0.0.1 --port 8000
 ```
 
-Open http://127.0.0.1:8000. The app binds to localhost by default. Run tests with `.\.venv\Scripts\python.exe -m pytest`.
+In a second terminal run `.\.venv\Scripts\python.exe -m marketpilot.pair --port 8000`.
+This opens the operator desk in your default browser. The link expires after
+two minutes and can be used once. The HttpOnly browser session expires after
+eight hours, a server restart, or the next successful pairing. Use the port
+shown by your running server. Local OS account access is the trust boundary.
+Run tests with `.\.venv\Scripts\python.exe -m pytest`.
+
+Windows installations with `%LOCALAPPDATA%\MarketPilot\settings.dpapi` use
+Windows user-protected settings and resolve relative database paths in that
+directory. A development checkout without protected settings uses its local
+`.env`. Use a separate OS account for untrusted software.
 
 For a first-time demo, leave both key fields blank and select **Run analysis**.
 Check that the data source says **Illustrative demo** and that the dashboard

@@ -9,6 +9,7 @@ import pytest
 from fastapi import HTTPException
 
 from marketpilot import app as desk
+from marketpilot.pair import issue
 from marketpilot.broker import BrokerError
 from marketpilot.storage import Store
 from marketpilot.strategy import Bar
@@ -85,6 +86,7 @@ def _run_paper_session(broker_file, recovered, signal_time):
     else:
         account.outcome = "timeout"
     with TestClient(desk.app, base_url="http://localhost") as client:
+        assert client.post("/api/pair", json={"token": issue(desk.store)}).status_code == 200
         if recovered:
             report = client.post("/api/daily-report", json={}).json()
             assert report["status"] == "matched" and len(report["fills"]) == 1
@@ -183,6 +185,15 @@ def test_browser_controls_require_local_json(paper):
     async def scenario():
         transport = httpx.ASGITransport(app=desk.app)
         async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as client:
+            assert (await client.get("/api/dashboard")).status_code == 401
+            assert (await client.get("/api/daily-report/2026-01-01")).status_code == 401
+            assert (await client.post("/api/run", json={})).status_code == 401
+            token = issue(desk.store)
+            assert (await client.post("/api/pair", json={"token": token})).status_code == 200
+            assert (await client.post("/api/pair", json={"token": token})).status_code == 403
+            assert (await client.post("/api/run", json={"price": 10})).status_code == 422
+            assert (await client.post("/api/run", json={"confirmed": "true"})).status_code == 422
+            assert (await client.post("/api/run", json={"submit_paper_orders": True, "quantity": -1})).status_code == 422
             foreign = await client.post("/api/pause", json={}, headers={"Origin": "https://example.org"})
             assert foreign.status_code == 403
             form = await client.post("/api/pause", data={"toggle": "1"})

@@ -3,10 +3,11 @@ const fmt = (value) => value == null ? '—' : '$' + Number(value).toLocaleStrin
 async function request(path, body) {
   const response = await fetch(path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined,credentials:'same-origin'});
   const data = await response.json();
-  if(!response.ok) throw new Error(data.detail || 'Request failed');
+  if(response.status===401) throw new Error('Desk locked. From the MarketLite Python environment run: python -m marketpilot.pair --port '+(location.port || '80'));
+  if(!response.ok) throw new Error(typeof data.detail==='string'?data.detail:'Request rejected');
   return data;
 }
-function esc(value){const node=document.createElement('span');node.textContent=String(value??'');return node.innerHTML;}
+function esc(value){const node=document.createElement('span');node.textContent=String(value??'');return node.innerHTML.replaceAll('"','&quot;').replaceAll("'","&#39;");}
 async function refresh(){try{
  const d=await request('/api/dashboard'); $('bot').textContent=d.state.emergency_stop?'Emergency stop active':d.state.status; $('lastRun').textContent=(d.state.last_run?'Last run '+new Date(d.state.last_run).toLocaleString():'No run yet')+(d.state.next_scheduled_run?' · next '+new Date(d.state.next_scheduled_run).toLocaleString():'');
  const canSubmit=d.paper_orders_enabled&&!d.demo&&d.state.reconciled&&!d.state.paused&&!d.state.emergency_stop;
@@ -75,4 +76,13 @@ $('pause').addEventListener('click',async()=>{try{const d=await request('/api/pa
 $('stop').addEventListener('click',async()=>{if(!confirm('Emergency stop will prevent future analysis and paper order submissions. Continue?'))return;try{await request('/api/emergency-stop',{});show('Emergency stop active. It stays active after restart.');await refresh()}catch(e){show(e.message)}});
 $('clearStop').addEventListener('click',async()=>{if(!confirm('Clear the emergency stop and allow future runs?'))return;try{await request('/api/emergency-stop/clear',{confirmed:true});show('Emergency stop cleared.');await refresh()}catch(e){show(e.message)}});
 $('reportRefresh').addEventListener('click',async()=>{try{$('reportRefresh').disabled=true;await request('/api/daily-report',{});await refresh()}catch(e){show(e.message);await refresh()}});
-refresh();setInterval(refresh,30000);
+async function startDesk(){
+ const token=new URLSearchParams(location.hash.slice(1)).get('pair');
+ if(token){
+   history.replaceState(null,'',location.pathname);
+   try{await request('/api/pair',{token});}catch(e){show(e.message);return;}
+ }
+ async function poll(){await refresh();setTimeout(poll,30000);}
+ await poll();
+}
+startDesk();

@@ -2,9 +2,9 @@ from dataclasses import dataclass
 import math
 import os
 import re
-from dotenv import load_dotenv
+from .local_config import load_local_config
 
-load_dotenv()
+load_local_config()
 
 
 @dataclass(frozen=True)
