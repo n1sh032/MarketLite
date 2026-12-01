@@ -22,3 +22,16 @@ Cumulative net returns and maximum daily-close drawdowns below assume five basis
 The filter failed the primary return criterion in the later six-stock period. Increasing costs to 20 basis points per side preserved that ordering (51.66% baseline, 29.57% filtered). At base costs in that period the filter cut fills from 185 to 69 and average invested capital from 59.55% to 27.43%. It experienced a shallower decline while carrying less stock exposure. These simulations do not isolate stock selection from exposure or establish future performance.
 
 To reproduce, download each symbol's Yahoo daily chart JSON to a directory as `SYMBOL.json`, including adjusted closes. The chart endpoint parameters for this run were `period1=1041379200&period2=1796083200&interval=1d`. Run `python -m marketpilot.relative_strength DIRECTORY`. Historical price adjustments may be revised. The test uses fractional long positions, zero interest on cash, and simulated opening fills. The selected stocks survived both periods. The local desk trades one-share paper orders.
+
+## Crossover versus a stock-and-cash benchmark
+
+Run `python -m marketpilot.cash_benchmark DIRECTORY` on the same data. Each calendar-year trial starts flat. The passive portfolio buys the same stocks at the second session's open, using the fraction of capital the original crossover invested on average the preceding year. Remaining cash earns zero. After entry the weights drift. Both portfolios use the same cost per fill. This procedure fixes the benchmark allocation before the evaluation year. Actual exposure, volatility and drawdowns can differ. The first comparison starts in 2005 to allow a full calibration year after warm-up. The 2026 trial ends November 30.
+
+| Stock group | Period | Years the crossover beat the benchmark at 5 bps per fill | At 20 bps |
+|---|---|---:|---:|
+| AAPL, MSFT | 2005–2009 | 4 of 5 | 4 of 5 |
+| Six additional stocks | 2005–2009 | 2 of 5 | 2 of 5 |
+| AAPL, MSFT | 2021–Nov 2026 | 2 of 6 | 2 of 6 |
+| Six additional stocks | 2021–Nov 2026 | 1 of 6 | 1 of 6 |
+
+For the six-stock group the 2026 crossover returned 2.86% versus 13.06% for the benchmark at base cost. Average invested capital was 44.03% versus 68.37%. The crossover won during 2008 and the 2009 rebound, but this comparison does not establish a consistent timing advantage. These years and stocks have already been examined.
