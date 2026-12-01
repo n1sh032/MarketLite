@@ -1,0 +1,26 @@
+from datetime import datetime, timedelta
+from types import SimpleNamespace
+
+from marketpilot.cloud_collect import collect
+from marketpilot.forward import NY
+from marketpilot.strategy import Bar
+
+
+def test_preview_and_retry_preserve_first_after_close_observation(tmp_path):
+    close = datetime(2026, 12, 1, 16, 15, tzinfo=NY)
+    def bars(symbol, now):
+        last = close.replace(hour=0, minute=0)
+        if now < close:
+            last -= timedelta(days=1)
+        price = 99 if now > close else 101
+        return [Bar(symbol, last - timedelta(days=50-i), 100 if i < 50 else price)
+                for i in range(51)]
+    broker = SimpleNamespace(daily_bars=bars)
+    preview = collect(tmp_path, broker, lambda: close - timedelta(hours=9))
+    assert len(preview["readings"]) == 3 and preview["last_collection"] == []
+    first = collect(tmp_path, broker, lambda: close)
+    assert [row["action"] for row in first["last_collection"]] == ["buy"] * 3
+    retry = collect(tmp_path, broker, lambda: close + timedelta(hours=1))
+    assert retry["last_collection"] == first["last_collection"]
+    assert [row["action"] for row in retry["readings"]] == ["sell"] * 3
+    assert retry["scorecard"] == first["scorecard"]

@@ -3,6 +3,7 @@ __pycache__/
 .venv/
 venv/
 .env
+.marketpilot-cloud/
 .env.*
 !.env.example
 *.db

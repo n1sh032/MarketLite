@@ -1,0 +1,37 @@
+name: Collect paper market signals
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '15 21 * * 1-5'
+    - cron: '45 22 * * 1-5'
+
+permissions:
+  contents: write
+concurrency:
+  group: paper-collection
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    if: github.event.repository.private && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: main
+      - run: python3 -m venv .runner && .runner/bin/pip install httpx==0.28.1
+      - name: Read daily market data
+        env:
+          ALPACA_PAPER_API_KEY: ${{ secrets.ALPACA_PAPER_API_KEY }}
+          ALPACA_PAPER_API_SECRET: ${{ secrets.ALPACA_PAPER_API_SECRET }}
+        run: .runner/bin/python -m marketpilot.cloud_collect
+      - name: Save research results
+        run: |
+          git config user.name "MarketPilot collector"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- results/forward.json results/latest.json
+          if ! git diff --cached --quiet; then
+            git commit -m "Record daily market data check"
+            git push origin HEAD:main
+          fi
