@@ -12,6 +12,34 @@ from .storage import Store
 from .strategy import moving_average_signal
 
 
+def scheduled_capture(report, event, run_id):
+    """Identify observations first recorded together by this scheduled run."""
+    if event != "schedule" or not run_id or not run_id.isdecimal():
+        return None
+    rows = report["last_collection"]
+    readings = report["readings"]
+    expected = {"AAPL", "MSFT", "SPY"}
+    if len(rows) != 3 or {row["symbol"] for row in rows} != expected:
+        return None
+    if len(readings) != 3 or {row["symbol"] for row in readings} != expected:
+        return None
+    days = {row["day"] for row in rows}
+    if len(days) != 1:
+        return None
+    day = days.pop()
+    by_symbol = {row["symbol"]: row for row in readings}
+    for row in rows:
+        reading = by_symbol[row["symbol"]]
+        stamp = datetime.fromisoformat(row["recorded_at"])
+        if stamp.tzinfo is None:
+            return None
+        local = stamp.astimezone(NY)
+        if (local.hour < 16 or local.date().isoformat() != day or reading["bar_date"] != day
+                or reading["checked_at"] != row["recorded_at"] or reading["action"] != row["action"]):
+            return None
+    return {"day": day, "run_id": run_id, "event": event, "observations": rows}
+
+
 def collect(directory, broker, clock=lambda: datetime.now(timezone.utc)):
     directory.mkdir(exist_ok=True)
     history = directory / "forward.jsonl"
@@ -57,6 +85,9 @@ def collect(directory, broker, clock=lambda: datetime.now(timezone.utc)):
                 output.write(json.dumps(list(row), separators=(",", ":")) + "\n")
         staging.replace(history)
         latest.write_text(json.dumps(report, indent=2) + "\n")
+        evidence = scheduled_capture(report, os.getenv("GITHUB_EVENT_NAME"), os.getenv("GITHUB_RUN_ID"))
+        if evidence:
+            (directory / "last_scheduled_capture.json").write_text(json.dumps(evidence, indent=2) + "\n")
         return report
     finally:
         store.close()
