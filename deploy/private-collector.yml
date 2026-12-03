@@ -2,8 +2,8 @@ name: Collect paper market signals
 on:
   workflow_dispatch:
   schedule:
-    - cron: '15 21 * * 1-5'
-    - cron: '45 22 * * 1-5'
+    - cron: '15 20-23 * * 1-5'
+    - cron: '15 0-4 * * 2-6'
 
 permissions:
   contents: read
@@ -16,18 +16,25 @@ jobs:
     if: github.event.repository.private && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 8
+    outputs:
+      collected: ${{ steps.window.outputs.collect }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           ref: main
           persist-credentials: false
-      - run: python3 -m venv .runner && .runner/bin/pip install httpx==0.28.1
+      - id: window
+        run: python3 -m marketpilot.cloud_schedule
+      - if: steps.window.outputs.collect == 'true'
+        run: python3 -m venv .runner && .runner/bin/pip install httpx==0.28.1
       - name: Read daily market data
+        if: steps.window.outputs.collect == 'true'
         env:
           ALPACA_PAPER_API_KEY: ${{ secrets.ALPACA_PAPER_API_KEY }}
           ALPACA_PAPER_API_SECRET: ${{ secrets.ALPACA_PAPER_API_SECRET }}
         run: .runner/bin/python -m marketpilot.cloud_collect
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: steps.window.outputs.collect == 'true'
         with:
           name: observations
           path: |
@@ -38,6 +45,7 @@ jobs:
 
   publish:
     needs: collect
+    if: needs.collect.outputs.collected == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write

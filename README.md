@@ -38,9 +38,11 @@ collector needs the server running and the laptop awake at the scheduled time.
 
 ### Optional cloud collection
 
-The private collector runs on GitHub-hosted Linux runners at 21:15 and 22:45
-UTC each weekday. Both times follow the regular New York close year-round.
-Each run reads AAPL, MSFT and SPY from Alpaca IEX. A manual check can show
+The private collector requests hourly attempts at 15 minutes past the hour
+from 20:15 UTC on weekdays through 04:15 UTC the next day. Each runner checks
+the actual New York time and skips scheduled data requests before 16:00,
+on weekends, and once all three observations for the day are saved.
+Eligible runs read AAPL, MSFT and SPY from Alpaca IEX. A manual check can show
 the most recent completed bars. Only a same-date check after 16:00 New York
 time qualifies for the forward study. Repeated checks preserve the first
 observation. Results are committed in the private repository under `results/`.
