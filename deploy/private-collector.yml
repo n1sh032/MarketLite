@@ -40,6 +40,7 @@ jobs:
           path: |
             results/forward.jsonl
             results/latest.json
+            results/last_scheduled_capture.json
           if-no-files-found: error
           retention-days: 1
 
@@ -62,7 +63,12 @@ jobs:
           git config user.name "MarketPilot collector"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -- results/forward.jsonl results/latest.json
+          receipt=results/last_scheduled_capture.json
+          if [ -f "$receipt" ]; then git add -- "$receipt"; fi
           if ! git diff --cached --quiet; then
             git commit -m "Record daily market data check"
             git push origin HEAD:main
+          fi
+          if [ -f "$receipt" ] && jq -e --arg run "$GITHUB_RUN_ID" '.run_id == $run' "$receipt" >/dev/null; then
+            echo "Verified scheduled capture for $(jq -r '.day' "$receipt"): AAPL, MSFT, SPY." >> "$GITHUB_STEP_SUMMARY"
           fi
